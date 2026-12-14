@@ -1,0 +1,115 @@
+import AppKit
+import FlutterMacOS
+
+enum PowerStatusIcon {
+  case unknown
+  case powerOn
+  case outage
+}
+
+final class StatusBarController {
+  private var statusItem: NSStatusItem
+  private var popover: NSPopover
+  private var status: PowerStatusIcon = .unknown
+  private let channel: FlutterMethodChannel?
+
+  init(popover: NSPopover, messenger: FlutterBinaryMessenger?) {
+    self.popover = popover
+    statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+
+    if let messenger {
+      channel = FlutterMethodChannel(
+        name: "ua.energy.volyn.lutsk_outages/status_bar",
+        binaryMessenger: messenger
+      )
+      channel?.setMethodCallHandler { [weak self] call, result in
+        guard let self else {
+          result(FlutterMethodNotImplemented)
+          return
+        }
+        switch call.method {
+        case "setPowerStatus":
+          let raw = call.arguments as? String ?? "unknown"
+          self.applyStatus(Self.parse(raw))
+          result(nil)
+        case "quit":
+          NSApp.terminate(nil)
+          result(nil)
+        default:
+          result(FlutterMethodNotImplemented)
+        }
+      }
+    } else {
+      channel = nil
+    }
+
+    if let button = statusItem.button {
+      button.image = Self.makeBoltImage(color: .systemGray)
+      button.image?.isTemplate = false
+      button.toolTip = "Луцьк — графік відключень"
+      button.action = #selector(togglePopover(_:))
+      button.target = self
+      button.sendAction(on: [.leftMouseUp, .rightMouseUp])
+    }
+  }
+
+  func applyStatus(_ status: PowerStatusIcon) {
+    self.status = status
+    guard let button = statusItem.button else { return }
+    let color: NSColor
+    switch status {
+    case .powerOn:
+      color = NSColor(calibratedRed: 0.18, green: 0.62, blue: 0.39, alpha: 1)
+      button.toolTip = "Луцьк: є світло"
+    case .outage:
+      color = NSColor(calibratedRed: 0.84, green: 0.27, blue: 0.27, alpha: 1)
+      button.toolTip = "Луцьк: планове відключення"
+    case .unknown:
+      color = .systemGray
+      button.toolTip = "Луцьк — графік відключень"
+    }
+    button.image = Self.makeBoltImage(color: color)
+    button.image?.isTemplate = false
+  }
+
+  @objc private func togglePopover(_ sender: AnyObject?) {
+    guard let button = statusItem.button else { return }
+    if popover.isShown {
+      popover.performClose(sender)
+    } else {
+      popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+      popover.contentViewController?.view.window?.makeKey()
+      NSApp.activate(ignoringOtherApps: true)
+    }
+  }
+
+  private static func parse(_ raw: String) -> PowerStatusIcon {
+    switch raw {
+    case "powerOn":
+      return .powerOn
+    case "outage":
+      return .outage
+    default:
+      return .unknown
+    }
+  }
+
+  static func makeBoltImage(color: NSColor, size: CGFloat = 18) -> NSImage {
+    let image = NSImage(size: NSSize(width: size, height: size))
+    image.lockFocus()
+    color.setFill()
+    let path = NSBezierPath()
+    // Compact lightning bolt matching menu-bar density.
+    path.move(to: NSPoint(x: size * 0.58, y: size * 0.92))
+    path.line(to: NSPoint(x: size * 0.30, y: size * 0.50))
+    path.line(to: NSPoint(x: size * 0.48, y: size * 0.50))
+    path.line(to: NSPoint(x: size * 0.38, y: size * 0.08))
+    path.line(to: NSPoint(x: size * 0.70, y: size * 0.54))
+    path.line(to: NSPoint(x: size * 0.52, y: size * 0.54))
+    path.close()
+    path.fill()
+    image.unlockFocus()
+    image.isTemplate = false
+    return image
+  }
+}
