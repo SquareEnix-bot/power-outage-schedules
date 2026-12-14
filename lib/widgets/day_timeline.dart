@@ -272,12 +272,7 @@ class _TimelinePainter extends CustomPainter {
         Rect.fromLTRB(left, 0, right, size.height),
         Paint()..color = outageColor,
       );
-
-      final tick = Paint()
-        ..color = Colors.white.withValues(alpha: 0.9)
-        ..strokeWidth = 1.5;
-      canvas.drawLine(Offset(left, -2), Offset(left, size.height + 2), tick);
-      canvas.drawLine(Offset(right, -2), Offset(right, size.height + 2), tick);
+      // No white edge ticks — start/end labels already mark boundaries.
     }
 
     final grid = Paint()
