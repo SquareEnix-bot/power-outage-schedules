@@ -34,6 +34,23 @@ class StatusBarBridge {
     }
   }
 
+  /// Resize the macOS NSPopover to match Flutter content height.
+  Future<void> setPopoverContentSize({
+    required double width,
+    required double height,
+  }) async {
+    try {
+      await _channel.invokeMethod<void>('setPopoverContentSize', {
+        'width': width,
+        'height': height,
+      });
+    } on MissingPluginException {
+      // Non-macOS / tests.
+    } on PlatformException {
+      // Ignore transient native failures.
+    }
+  }
+
   static PowerTrayStatus statusFor(OutageRow? row, {DateTime? now}) {
     if (row == null) return PowerTrayStatus.unknown;
     final n = now ?? DateTime.now();

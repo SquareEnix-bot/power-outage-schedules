@@ -35,6 +35,8 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   /// Background poll aligned with cache TTL.
   static const _watchInterval = Duration(minutes: 15);
+  static const _popoverWidth = 400.0;
+  static const _popoverMaxHeight = 520.0;
 
   bool _loading = true;
   bool _refreshing = false;
@@ -47,6 +49,8 @@ class _HomeScreenState extends State<HomeScreen> {
   String? _house;
   bool _editingAddress = true;
   final _streetController = TextEditingController();
+  final _contentKey = GlobalKey();
+  double? _lastPopoverHeight;
   Timer? _statusTick;
   Timer? _watchTick;
 
@@ -191,6 +195,28 @@ class _HomeScreenState extends State<HomeScreen> {
     if (mounted) setState(() {});
   }
 
+  void _schedulePopoverResize() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final box =
+          _contentKey.currentContext?.findRenderObject() as RenderBox?;
+      if (box == null || !box.hasSize) return;
+      final measured = box.size.height;
+      final height = measured.clamp(180.0, _popoverMaxHeight);
+      if (_lastPopoverHeight != null &&
+          (height - _lastPopoverHeight!).abs() < 1.5) {
+        return;
+      }
+      _lastPopoverHeight = height;
+      unawaited(
+        widget.statusBar.setPopoverContentSize(
+          width: _popoverWidth,
+          height: height,
+        ),
+      );
+    });
+  }
+
   List<String> get _streets => OutageRepository.uniqueStreets(_today);
 
   List<String> get _filteredStreets {
@@ -221,63 +247,70 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return Material(
-      color: scheme.surface,
-      child: Column(
-        children: [
-          _chrome(scheme),
-          Expanded(
-            child: _loading
-                ? const Center(
-                    child: SizedBox(
-                      width: 22,
-                      height: 22,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    ),
-                  )
-                : _error != null
-                    ? _errorPane()
-                    : Align(
-                        alignment: Alignment.topCenter,
-                        child: SingleChildScrollView(
-                          padding: const EdgeInsets.fromLTRB(10, 2, 10, 8),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              _selectors(scheme),
-                              if (_match != null) ...[
-                                const SizedBox(height: 8),
-                                _resultPane(scheme),
-                              ] else if (_street != null &&
-                                  _house != null) ...[
-                                const SizedBox(height: 8),
-                                Text(
-                                  'Для цієї адреси сьогодні записів немає.',
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    color: scheme.onSurface
-                                        .withValues(alpha: 0.65),
-                                  ),
-                                ),
-                              ],
-                              const SizedBox(height: 8),
-                              Text(
-                                'Фактичний час може відрізнятися на 20–30 хв.\n'
-                                'Джерело: Волиньобленерго.',
-                                style: TextStyle(
-                                  fontSize: 10.5,
-                                  height: 1.35,
-                                  color: scheme.onSurface
-                                      .withValues(alpha: 0.5),
-                                ),
-                              ),
-                            ],
-                          ),
+    _schedulePopoverResize();
+    final body = _loading
+        ? const Padding(
+            padding: EdgeInsets.symmetric(vertical: 28),
+            child: Center(
+              child: SizedBox(
+                width: 22,
+                height: 22,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
+            ),
+          )
+        : _error != null
+            ? _errorPane()
+            : Padding(
+                padding: const EdgeInsets.fromLTRB(10, 2, 10, 8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _selectors(scheme),
+                    if (_match != null) ...[
+                      const SizedBox(height: 8),
+                      _resultPane(scheme),
+                    ] else if (_street != null && _house != null) ...[
+                      const SizedBox(height: 8),
+                      Text(
+                        'Для цієї адреси сьогодні записів немає.',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: scheme.onSurface.withValues(alpha: 0.65),
                         ),
                       ),
+                    ],
+                    const SizedBox(height: 8),
+                    Text(
+                      'Фактичний час може відрізнятися на 20–30 хв.\n'
+                      'Джерело: Волиньобленерго.',
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        height: 1.35,
+                        color: scheme.onSurface.withValues(alpha: 0.5),
+                      ),
+                    ),
+                  ],
+                ),
+              );
+
+    // Scroll only while the NSPopover is still catching up to measured height.
+    return Material(
+      color: scheme.surface,
+      child: SingleChildScrollView(
+        physics: const ClampingScrollPhysics(),
+        child: KeyedSubtree(
+          key: _contentKey,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _chrome(scheme),
+              body,
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
@@ -342,7 +375,7 @@ class _HomeScreenState extends State<HomeScreen> {
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
       child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
+        mainAxisSize: MainAxisSize.min,
         children: [
           Icon(
             Icons.lightbulb_outline,

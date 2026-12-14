@@ -32,6 +32,31 @@ final class StatusBarController {
           let raw = call.arguments as? String ?? "unknown"
           self.applyStatus(Self.parse(raw))
           result(nil)
+        case "setPopoverContentSize":
+          guard
+            let args = call.arguments as? [String: Any],
+            let width = Self.doubleValue(args["width"]),
+            let height = Self.doubleValue(args["height"])
+          else {
+            result(
+              FlutterError(
+                code: "bad_args",
+                message: "width/height required",
+                details: nil
+              )
+            )
+            return
+          }
+          let size = NSSize(
+            width: max(320, min(width, 480)),
+            height: max(180, min(height, 560))
+          )
+          DispatchQueue.main.async {
+            self.popover.contentSize = size
+            self.popover.contentViewController?.preferredContentSize = size
+            self.popover.contentViewController?.view.frame.size = size
+          }
+          result(nil)
         case "quit":
           NSApp.terminate(nil)
           result(nil)
@@ -99,6 +124,13 @@ final class StatusBarController {
     default:
       return .unknown
     }
+  }
+
+  private static func doubleValue(_ raw: Any?) -> Double? {
+    if let v = raw as? Double { return v }
+    if let v = raw as? NSNumber { return v.doubleValue }
+    if let v = raw as? Int { return Double(v) }
+    return nil
   }
 
   static func makeBoltImage(color: NSColor, size: CGFloat = 18) -> NSImage {
