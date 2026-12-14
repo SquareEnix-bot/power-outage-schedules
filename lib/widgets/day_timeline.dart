@@ -6,7 +6,7 @@ class DayTimeline extends StatelessWidget {
   const DayTimeline({
     super.key,
     required this.intervals,
-    this.height = 28,
+    this.height = 14,
     this.showNowMarker = true,
   });
 
@@ -52,7 +52,6 @@ class DayTimeline extends StatelessWidget {
                         outages: outages,
                         powerColor: const Color(0xFF2F9E64),
                         outageColor: const Color(0xFFD64545),
-                        gridColor: scheme.onSurface.withValues(alpha: 0.18),
                         borderColor: scheme.onSurface.withValues(alpha: 0.28),
                         nowMinutes: showNowMarker
                             ? DateTime.now().hour * 60 + DateTime.now().minute
@@ -241,7 +240,6 @@ class _TimelinePainter extends CustomPainter {
     required this.outages,
     required this.powerColor,
     required this.outageColor,
-    required this.gridColor,
     required this.borderColor,
     required this.nowMinutes,
     required this.nowColor,
@@ -250,7 +248,6 @@ class _TimelinePainter extends CustomPainter {
   final List<TimeInterval> outages;
   final Color powerColor;
   final Color outageColor;
-  final Color gridColor;
   final Color borderColor;
   final int? nowMinutes;
   final Color nowColor;
@@ -261,7 +258,7 @@ class _TimelinePainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final rrect = RRect.fromRectAndRadius(
       Offset.zero & size,
-      const Radius.circular(6),
+      const Radius.circular(4),
     );
     canvas.drawRRect(rrect, Paint()..color = powerColor);
 
@@ -272,16 +269,10 @@ class _TimelinePainter extends CustomPainter {
         Rect.fromLTRB(left, 0, right, size.height),
         Paint()..color = outageColor,
       );
-      // No white edge ticks — start/end labels already mark boundaries.
+      // No segment dividers / edge ticks — labels mark boundaries.
     }
 
-    final grid = Paint()
-      ..color = gridColor
-      ..strokeWidth = 1;
-    for (var h = 6; h < 24; h += 6) {
-      final x = (h * 60 / dayMinutes) * size.width;
-      canvas.drawLine(Offset(x, 0), Offset(x, size.height), grid);
-    }
+    // No vertical grid lines inside the bar; hour labels sit under it.
 
     if (nowMinutes != null) {
       final x = (nowMinutes!.clamp(0, dayMinutes) / dayMinutes) * size.width;
