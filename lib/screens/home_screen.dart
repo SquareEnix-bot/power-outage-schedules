@@ -225,34 +225,44 @@ class _HomeScreenState extends State<HomeScreen> {
                   )
                 : _error != null
                     ? _errorPane()
-                    : ListView(
-                        padding: const EdgeInsets.fromLTRB(10, 4, 10, 12),
-                        children: [
-                          _selectors(scheme),
-                          if (_match != null) ...[
-                            const SizedBox(height: 10),
-                            _resultPane(scheme),
-                          ] else if (_street != null && _house != null) ...[
-                            const SizedBox(height: 10),
-                            Text(
-                              'Для цієї адреси сьогодні записів немає.',
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: scheme.onSurface.withValues(alpha: 0.65),
+                    : Align(
+                        alignment: Alignment.topCenter,
+                        child: SingleChildScrollView(
+                          padding: const EdgeInsets.fromLTRB(10, 2, 10, 8),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              _selectors(scheme),
+                              if (_match != null) ...[
+                                const SizedBox(height: 8),
+                                _resultPane(scheme),
+                              ] else if (_street != null &&
+                                  _house != null) ...[
+                                const SizedBox(height: 8),
+                                Text(
+                                  'Для цієї адреси сьогодні записів немає.',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: scheme.onSurface
+                                        .withValues(alpha: 0.65),
+                                  ),
+                                ),
+                              ],
+                              const SizedBox(height: 8),
+                              Text(
+                                'Фактичний час може відрізнятися на 20–30 хв.\n'
+                                'Джерело: Волиньобленерго.',
+                                style: TextStyle(
+                                  fontSize: 10.5,
+                                  height: 1.35,
+                                  color: scheme.onSurface
+                                      .withValues(alpha: 0.5),
+                                ),
                               ),
-                            ),
-                          ],
-                          const SizedBox(height: 12),
-                          Text(
-                            'Фактичний час може відрізнятися на 20–30 хв. '
-                            'Джерело: Волиньобленерго.',
-                            style: TextStyle(
-                              fontSize: 10.5,
-                              height: 1.35,
-                              color: scheme.onSurface.withValues(alpha: 0.5),
-                            ),
+                            ],
                           ),
-                        ],
+                        ),
                       ),
           ),
         ],

@@ -56,7 +56,6 @@ class DayTimeline extends StatelessWidget {
                         nowMinutes: showNowMarker
                             ? DateTime.now().hour * 60 + DateTime.now().minute
                             : null,
-                        nowColor: scheme.primary,
                       ),
                     ),
                   ),
@@ -81,15 +80,15 @@ class DayTimeline extends StatelessWidget {
             );
           },
         ),
-        const SizedBox(height: 4),
+        const SizedBox(height: 1),
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Text('00', style: TextStyle(fontSize: 10, color: muted)),
-            Text('06', style: TextStyle(fontSize: 10, color: muted)),
-            Text('12', style: TextStyle(fontSize: 10, color: muted)),
-            Text('18', style: TextStyle(fontSize: 10, color: muted)),
-            Text('24', style: TextStyle(fontSize: 10, color: muted)),
+            Text('00', style: TextStyle(fontSize: 10, height: 1, color: muted)),
+            Text('06', style: TextStyle(fontSize: 10, height: 1, color: muted)),
+            Text('12', style: TextStyle(fontSize: 10, height: 1, color: muted)),
+            Text('18', style: TextStyle(fontSize: 10, height: 1, color: muted)),
+            Text('24', style: TextStyle(fontSize: 10, height: 1, color: muted)),
           ],
         ),
         if (outages.isNotEmpty) ...[
@@ -242,7 +241,6 @@ class _TimelinePainter extends CustomPainter {
     required this.outageColor,
     required this.borderColor,
     required this.nowMinutes,
-    required this.nowColor,
   });
 
   final List<TimeInterval> outages;
@@ -250,7 +248,6 @@ class _TimelinePainter extends CustomPainter {
   final Color outageColor;
   final Color borderColor;
   final int? nowMinutes;
-  final Color nowColor;
 
   static const dayMinutes = 24 * 60;
 
@@ -272,16 +269,6 @@ class _TimelinePainter extends CustomPainter {
         Paint()..color = outageColor,
       );
     }
-
-    // Now marker stays inside the bar so it doesn't crowd hour labels / footer.
-    if (nowMinutes != null) {
-      final x = (nowMinutes!.clamp(0, dayMinutes) / dayMinutes) * size.width;
-      final nowPaint = Paint()
-        ..color = nowColor
-        ..strokeWidth = 1.25
-        ..strokeCap = StrokeCap.round;
-      canvas.drawLine(Offset(x, 1), Offset(x, size.height - 1), nowPaint);
-    }
     canvas.restore();
 
     canvas.drawRRect(
@@ -291,6 +278,27 @@ class _TimelinePainter extends CustomPainter {
         ..color = borderColor
         ..strokeWidth = 1,
     );
+
+    // Clear “now” marker: bright line through the bar + small cap above.
+    if (nowMinutes != null) {
+      final x = (nowMinutes!.clamp(0, dayMinutes) / dayMinutes) * size.width;
+      final marker = const Color(0xFFF5F7FA);
+      final line = Paint()
+        ..color = marker
+        ..strokeWidth = 2
+        ..strokeCap = StrokeCap.round;
+      canvas.drawLine(Offset(x, 0), Offset(x, size.height), line);
+      canvas.drawCircle(Offset(x, -1.5), 2.4, Paint()..color = marker);
+      // Soft outline so it stays readable on green or red segments.
+      canvas.drawCircle(
+        Offset(x, -1.5),
+        2.4,
+        Paint()
+          ..color = const Color(0xFF1A1D21).withValues(alpha: 0.55)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 0.8,
+      );
+    }
   }
 
   @override
