@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/services.dart';
+
 import '../models/outage_row.dart';
 
 enum OutageFetchKind { blocked, http, network, unknown }
@@ -24,8 +26,16 @@ class OutageFetchException implements Exception {
 }
 
 /// Port of `/Users/macbook/Downloads/debug/lutsk_outages.py`.
+///
+/// On macOS the live schedule is fetched through a hidden WKWebView so
+/// Cloudflare’s JS challenge can complete (same WebKit path as a release .app).
 class OutageApi {
-  OutageApi({HttpClient? client}) : _client = client ?? HttpClient();
+  OutageApi({
+    HttpClient? client,
+    MethodChannel? webChannel,
+  })  : _client = client ?? HttpClient(),
+        _webChannel = webChannel ??
+            const MethodChannel('ua.energy.volyn.lutsk_outages/web_fetch');
 
   static const city = 'Луцьк';
   static const sourceForm =
@@ -36,6 +46,7 @@ class OutageApi {
       'Mozilla/5.0 (compatible; LutskOutages/1.0; +local-app; source=energy.volyn.ua)';
 
   final HttpClient _client;
+  final MethodChannel _webChannel;
   final _cookies = <Cookie>[];
 
   Future<List<OutageRow>> fetchLutsk({
@@ -43,31 +54,18 @@ class OutageApi {
     String street = '',
   }) async {
     try {
-      await _warmSession();
-      final body = Uri(
-        queryParameters: {
-          'formGpvDate': day,
-          'formCity': city,
-          'formStreet': street,
-          'searchForm': 'searchFromForm',
-        },
-      ).query;
-      final request = await _client.postUrl(Uri.parse(sourcePost));
-      _applyHeaders(request, includeForm: true);
-      request.add(utf8.encode(body));
-      final response = await request.close();
-      _storeCookies(response.cookies);
-      final htmlText = await response.transform(utf8.decoder).join();
-      _ensureOk(response.statusCode, htmlText);
-      return parseRows(htmlText, day: day);
+      if (Platform.isMacOS) {
+        final html = await _fetchViaWebKit(day: day, street: street);
+        return parseRows(html, day: day);
+      }
+      return await _fetchViaHttpClient(day: day, street: street);
     } on OutageFetchException {
       rethrow;
     } on SocketException catch (e) {
       throw OutageFetchException(
         kind: OutageFetchKind.network,
         title: 'Немає зв’язку',
-        message:
-            'Перевірте інтернет і спробуйте ще раз. (${e.message})',
+        message: 'Перевірте інтернет і спробуйте ще раз. (${e.message})',
       );
     } on HttpException catch (e) {
       throw OutageFetchException(
@@ -89,6 +87,101 @@ class OutageApi {
         message: e.toString(),
       );
     }
+  }
+
+  Future<String> _fetchViaWebKit({
+    required String day,
+    String street = '',
+  }) async {
+    try {
+      final html = await _webChannel.invokeMethod<String>('fetchSchedule', {
+        'day': day,
+        'city': city,
+        'street': street,
+      });
+      if (html == null || html.trim().isEmpty) {
+        throw const OutageFetchException(
+          kind: OutageFetchKind.unknown,
+          title: 'Порожня відповідь',
+          message: 'WebView не повернув HTML графіка.',
+        );
+      }
+      if (_looksLikeCfChallenge(html)) {
+        throw const OutageFetchException(
+          kind: OutageFetchKind.blocked,
+          title: 'Сайт тимчасово недоступний',
+          message:
+              'Волиньобленерго досі захищає сторінку (Cloudflare). Спробуйте пізніше.',
+          statusCode: 403,
+        );
+      }
+      return html;
+    } on MissingPluginException {
+      // e.g. unit tests / non-mac runner — fall back to HttpClient.
+      return _fetchHtmlViaHttpClient(day: day, street: street);
+    } on PlatformException catch (e) {
+      final code = e.code;
+      final msg = e.message ?? e.toString();
+      if (code == 'blocked' || msg.toLowerCase().contains('cloudflare')) {
+        throw OutageFetchException(
+          kind: OutageFetchKind.blocked,
+          title: 'Сайт тимчасово недоступний',
+          message:
+              'Волиньобленерго зараз захищає сторінку (Cloudflare). Спробуйте пізніше.',
+          statusCode: 403,
+        );
+      }
+      if (code == 'timeout' || code == 'nav' || code == 'network') {
+        throw OutageFetchException(
+          kind: OutageFetchKind.network,
+          title: 'Немає зв’язку',
+          message: msg,
+        );
+      }
+      if (code == 'http') {
+        throw OutageFetchException(
+          kind: OutageFetchKind.http,
+          title: 'Не вдалося завантажити графік',
+          message: msg,
+        );
+      }
+      throw OutageFetchException(
+        kind: OutageFetchKind.unknown,
+        title: 'Не вдалося завантажити графік',
+        message: msg,
+      );
+    }
+  }
+
+  Future<List<OutageRow>> _fetchViaHttpClient({
+    required String day,
+    String street = '',
+  }) async {
+    final html = await _fetchHtmlViaHttpClient(day: day, street: street);
+    return parseRows(html, day: day);
+  }
+
+  Future<String> _fetchHtmlViaHttpClient({
+    required String day,
+    String street = '',
+  }) async {
+    await _warmSession();
+    final body = Uri(
+      queryParameters: {
+        'formGpvDate': day,
+        'formCity': city,
+        'formStreet': street,
+        'searchForm': 'searchFromForm',
+      },
+    ).query;
+    final request = await _client.postUrl(Uri.parse(sourcePost));
+    _applyHeaders(request, includeForm: true);
+    request.add(utf8.encode(body));
+    final response = await request.close();
+    _storeCookies(response.cookies);
+    final htmlText = await response.transform(utf8.decoder).join();
+    _ensureOk(response.statusCode, htmlText);
+    return htmlText;
   }
 
   Future<void> _warmSession() async {

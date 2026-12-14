@@ -30,6 +30,7 @@
 		78A318202AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage in Frameworks */ = {isa = PBXBuildFile; productRef = 78A3181F2AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage */; };
 		A11B01C12C1A00010001B001 /* StatusBarController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11B01C02C1A00010001B001 /* StatusBarController.swift */; };
 		A11B01C32C1A00010001B002 /* PopoverContentController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11B01C22C1A00010001B002 /* PopoverContentController.swift */; };
+		A11B01C52C1A00010001B003 /* VolynWebFetcher.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11B01C42C1A00010001B003 /* VolynWebFetcher.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -75,6 +76,7 @@
 		33CC11122044BFA00003C045 /* MainFlutterWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainFlutterWindow.swift; sourceTree = "<group>"; };
 		A11B01C02C1A00010001B001 /* StatusBarController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatusBarController.swift; sourceTree = "<group>"; };
 		A11B01C22C1A00010001B002 /* PopoverContentController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PopoverContentController.swift; sourceTree = "<group>"; };
+		A11B01C42C1A00010001B003 /* VolynWebFetcher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VolynWebFetcher.swift; sourceTree = "<group>"; };
 		33CEB47222A05771004F2AC0 /* Flutter-Debug.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = "Flutter-Debug.xcconfig"; sourceTree = "<group>"; };
 		33CEB47422A05771004F2AC0 /* Flutter-Release.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = "Flutter-Release.xcconfig"; sourceTree = "<group>"; };
 		33CEB47722A0578A004F2AC0 /* Flutter-Generated.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = "Flutter-Generated.xcconfig"; path = "ephemeral/Flutter-Generated.xcconfig"; sourceTree = "<group>"; };
@@ -174,6 +176,7 @@
 				33CC11122044BFA00003C045 /* MainFlutterWindow.swift */,
 				A11B01C02C1A00010001B001 /* StatusBarController.swift */,
 				A11B01C22C1A00010001B002 /* PopoverContentController.swift */,
+				A11B01C42C1A00010001B003 /* VolynWebFetcher.swift */,
 				33E51913231747F40026EE4D /* DebugProfile.entitlements */,
 				33E51914231749380026EE4D /* Release.entitlements */,
 				33CC11242044D66E0003C045 /* Resources */,
@@ -364,6 +367,7 @@
 				33CC10F12044A3C60003C045 /* AppDelegate.swift in Sources */,
 				A11B01C12C1A00010001B001 /* StatusBarController.swift in Sources */,
 				A11B01C32C1A00010001B002 /* PopoverContentController.swift in Sources */,
+				A11B01C52C1A00010001B003 /* VolynWebFetcher.swift in Sources */,
 				335BBD1B22A9A15E00E9071D /* GeneratedPluginRegistrant.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

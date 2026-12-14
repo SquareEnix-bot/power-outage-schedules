@@ -5,6 +5,7 @@ import FlutterMacOS
 class AppDelegate: FlutterAppDelegate {
   private var statusBar: StatusBarController?
   private let popover = NSPopover()
+  private let webFetcher = VolynWebFetcher()
 
   override init() {
     super.init()
@@ -40,6 +41,7 @@ class AppDelegate: FlutterAppDelegate {
       popover: popover,
       messenger: flutterEngine.binaryMessenger
     )
+    webFetcher.register(messenger: flutterEngine.binaryMessenger)
 
     // Hide the default Flutter window — UI lives in the status-item popover.
     if let window = mainFlutterWindow {

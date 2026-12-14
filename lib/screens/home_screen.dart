@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
@@ -327,13 +326,10 @@ class _HomeScreenState extends State<HomeScreen> {
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          CustomPaint(
-            size: const Size(88, 72),
-            painter: _ErrorIllustrationPainter(
-              accent: scheme.primary,
-              muted: scheme.onSurface.withValues(alpha: 0.22),
-              kind: err.kind,
-            ),
+          Icon(
+            Icons.lightbulb_outline,
+            size: 56,
+            color: scheme.primary.withValues(alpha: 0.85),
           ),
           const SizedBox(height: 14),
           Text(
@@ -615,91 +611,5 @@ class _HomeScreenState extends State<HomeScreen> {
         ],
       ),
     );
-  }
-}
-
-/// Lightweight SVG-style illustration for the error pane (no asset dependency).
-class _ErrorIllustrationPainter extends CustomPainter {
-  _ErrorIllustrationPainter({
-    required this.accent,
-    required this.muted,
-    required this.kind,
-  });
-
-  final Color accent;
-  final Color muted;
-  final OutageFetchKind kind;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final cloudPaint = Paint()
-      ..color = muted
-      ..style = PaintingStyle.fill;
-    final stroke = Paint()
-      ..color = accent.withValues(alpha: 0.85)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.2
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-
-    // Soft cloud.
-    final cloud = Path()
-      ..moveTo(size.width * 0.22, size.height * 0.55)
-      ..cubicTo(
-        size.width * 0.18,
-        size.height * 0.32,
-        size.width * 0.42,
-        size.height * 0.18,
-        size.width * 0.52,
-        size.height * 0.34,
-      )
-      ..cubicTo(
-        size.width * 0.62,
-        size.height * 0.16,
-        size.width * 0.86,
-        size.height * 0.28,
-        size.width * 0.80,
-        size.height * 0.55,
-      )
-      ..close();
-    canvas.drawPath(cloud, cloudPaint);
-
-    // Lightning bolt (power motif).
-    final bolt = Path()
-      ..moveTo(size.width * 0.58, size.height * 0.18)
-      ..lineTo(size.width * 0.42, size.height * 0.48)
-      ..lineTo(size.width * 0.52, size.height * 0.48)
-      ..lineTo(size.width * 0.40, size.height * 0.82)
-      ..lineTo(size.width * 0.62, size.height * 0.46)
-      ..lineTo(size.width * 0.52, size.height * 0.46)
-      ..close();
-    canvas.drawPath(
-      bolt,
-      Paint()
-        ..color = accent
-        ..style = PaintingStyle.fill,
-    );
-
-    if (kind == OutageFetchKind.blocked || kind == OutageFetchKind.network) {
-      // Small dashed arc = “blocked / unreachable”.
-      final rect = Rect.fromCenter(
-        center: Offset(size.width * 0.78, size.height * 0.72),
-        width: size.width * 0.28,
-        height: size.height * 0.28,
-      );
-      canvas.drawArc(rect, -math.pi * 0.15, math.pi * 1.1, false, stroke);
-      canvas.drawLine(
-        Offset(size.width * 0.70, size.height * 0.64),
-        Offset(size.width * 0.86, size.height * 0.80),
-        stroke,
-      );
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _ErrorIllustrationPainter oldDelegate) {
-    return oldDelegate.accent != accent ||
-        oldDelegate.muted != muted ||
-        oldDelegate.kind != kind;
   }
 }
