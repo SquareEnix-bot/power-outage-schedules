@@ -37,5 +37,7 @@ void main() {
       '1.1|10:00 - 12:00',
     );
     expect(OutageRepository.resolveStreet(rows, 'ВУЛ. а'), 'вул. А');
+    expect(OutageRepository.matchQueue(rows, '2.1')?.street, 'вул. Б');
+    expect(OutageRepository.matchQueue(rows, '9.9'), isNull);
   });
 }

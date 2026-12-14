@@ -79,6 +79,16 @@ class OutageRepository {
     return null;
   }
 
+  /// First row for [queue] (used when tomorrow address rows differ).
+  static OutageRow? matchQueue(List<OutageRow> rows, String queue) {
+    final key = queue.trim();
+    if (key.isEmpty) return null;
+    for (final r in rows) {
+      if (r.queue.trim() == key) return r;
+    }
+    return null;
+  }
+
   /// Canonical street name from dataset (case-insensitive), if present.
   static String? resolveStreet(List<OutageRow> rows, String? street) {
     if (street == null || street.trim().isEmpty) return null;

@@ -107,7 +107,8 @@ class _HomeScreenState extends State<HomeScreen> {
 
       final todayRows =
           await widget.repository.loadDay(today, forceRefresh: force);
-      List<OutageRow> tomorrowRows = const [];
+      // Keep prior tomorrow rows if the live/stale fetch fails entirely.
+      var tomorrowRows = _tomorrow;
       try {
         tomorrowRows =
             await widget.repository.loadDay(tomorrow, forceRefresh: force);
@@ -206,9 +207,16 @@ class _HomeScreenState extends State<HomeScreen> {
       ? OutageRepository.matchBuilding(_today, _street!, _house!)
       : null;
 
-  OutageRow? get _matchTomorrow => (_street != null && _house != null)
-      ? OutageRepository.matchBuilding(_tomorrow, _street!, _house!)
-      : null;
+  OutageRow? get _matchTomorrow {
+    if (_street == null || _house == null) return null;
+    final byBuilding =
+        OutageRepository.matchBuilding(_tomorrow, _street!, _house!);
+    if (byBuilding != null) return byBuilding;
+    // Same queue often carries tomorrow's windows when address rows differ.
+    final queue = _match?.queue;
+    if (queue == null || queue.isEmpty) return null;
+    return OutageRepository.matchQueue(_tomorrow, queue);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -597,22 +605,13 @@ class _HomeScreenState extends State<HomeScreen> {
             Text(
               countdown.line,
               style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
                 color: countdownColor,
               ),
             ),
           ],
           const SizedBox(height: 12),
-          Text(
-            'Сьогодні',
-            style: TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w600,
-              color: scheme.onSurface.withValues(alpha: 0.75),
-            ),
-          ),
-          const SizedBox(height: 6),
           DayTimeline(intervals: row.intervals),
           if (tomorrow != null) ...[
             const SizedBox(height: 14),
@@ -630,8 +629,7 @@ class _HomeScreenState extends State<HomeScreen> {
           const SizedBox(height: 14),
           Text(
             'Оновлено ${_fetchedHint.hour.toString().padLeft(2, '0')}:'
-            '${_fetchedHint.minute.toString().padLeft(2, '0')}'
-            ' · наступне ~15 хв',
+            '${_fetchedHint.minute.toString().padLeft(2, '0')}',
             style: TextStyle(
               fontSize: 10,
               height: 1.2,

@@ -77,5 +77,15 @@ void main() {
     expect(evening?.inOutage, false);
     expect(evening?.minutesLeft, 12 * 60); // to 09:00 tomorrow
     expect(evening?.untilLabel, '09:00');
+    expect(evening?.line, 'До відключення: 720 хв');
+
+    // After today's last window with no tomorrow → no countdown.
+    expect(
+      StatusBarBridge.countdownFor(
+        today,
+        now: DateTime(2026, 12, 14, 21, 0),
+      ),
+      isNull,
+    );
   });
 }
