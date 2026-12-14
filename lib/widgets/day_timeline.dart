@@ -105,7 +105,7 @@ class DayTimeline extends StatelessWidget {
           ],
         ),
         if (outages.isNotEmpty) ...[
-          const SizedBox(height: 8),
+          const SizedBox(height: 6),
           Wrap(
             spacing: 8,
             runSpacing: 4,
@@ -113,7 +113,7 @@ class DayTimeline extends StatelessWidget {
               for (final o in outages)
                 Container(
                   padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                   decoration: BoxDecoration(
                     color: const Color(0xFFD64545).withValues(alpha: 0.16),
                     borderRadius: BorderRadius.circular(6),
@@ -126,6 +126,7 @@ class DayTimeline extends StatelessWidget {
                     style: TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.w600,
+                      height: 1.15,
                       color: scheme.onSurface,
                     ),
                   ),
@@ -133,7 +134,7 @@ class DayTimeline extends StatelessWidget {
             ],
           ),
         ],
-        const SizedBox(height: 6),
+        const SizedBox(height: 4),
         Row(
           children: [
             _LegendDot(color: const Color(0xFF2F9E64), label: 'Є світло'),

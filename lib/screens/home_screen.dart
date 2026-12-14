@@ -196,24 +196,30 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   void _schedulePopoverResize() {
+    WidgetsBinding.instance.addPostFrameCallback((_) => _reportPopoverSize());
+  }
+
+  void _reportPopoverSize() {
+    if (!mounted) return;
+    final box = _contentKey.currentContext?.findRenderObject() as RenderBox?;
+    if (box == null || !box.hasSize) return;
+    // Ceil so fractional layout never clips the disclaimer line.
+    final height = box.size.height.ceilToDouble().clamp(120.0, _popoverMaxHeight);
+    if (_lastPopoverHeight != null &&
+        (height - _lastPopoverHeight!).abs() < 0.5) {
+      return;
+    }
+    _lastPopoverHeight = height;
+    unawaited(
+      widget.statusBar.setPopoverContentSize(
+        width: _popoverWidth,
+        height: height,
+      ),
+    );
+    // Native resize changes constraints — remeasure once after it lands.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      final box =
-          _contentKey.currentContext?.findRenderObject() as RenderBox?;
-      if (box == null || !box.hasSize) return;
-      final measured = box.size.height;
-      final height = measured.clamp(180.0, _popoverMaxHeight);
-      if (_lastPopoverHeight != null &&
-          (height - _lastPopoverHeight!).abs() < 1.5) {
-        return;
-      }
-      _lastPopoverHeight = height;
-      unawaited(
-        widget.statusBar.setPopoverContentSize(
-          width: _popoverWidth,
-          height: height,
-        ),
-      );
+      WidgetsBinding.instance.addPostFrameCallback((_) => _reportPopoverSize());
     });
   }
 
@@ -250,7 +256,7 @@ class _HomeScreenState extends State<HomeScreen> {
     _schedulePopoverResize();
     final body = _loading
         ? const Padding(
-            padding: EdgeInsets.symmetric(vertical: 28),
+            padding: EdgeInsets.symmetric(vertical: 20),
             child: Center(
               child: SizedBox(
                 width: 22,
@@ -262,17 +268,17 @@ class _HomeScreenState extends State<HomeScreen> {
         : _error != null
             ? _errorPane()
             : Padding(
-                padding: const EdgeInsets.fromLTRB(10, 2, 10, 8),
+                padding: const EdgeInsets.fromLTRB(10, 0, 10, 6),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     _selectors(scheme),
                     if (_match != null) ...[
-                      const SizedBox(height: 8),
+                      const SizedBox(height: 6),
                       _resultPane(scheme),
                     ] else if (_street != null && _house != null) ...[
-                      const SizedBox(height: 8),
+                      const SizedBox(height: 6),
                       Text(
                         'Для цієї адреси сьогодні записів немає.',
                         style: TextStyle(
@@ -281,25 +287,25 @@ class _HomeScreenState extends State<HomeScreen> {
                         ),
                       ),
                     ],
-                    const SizedBox(height: 8),
+                    const SizedBox(height: 6),
                     Text(
-                      'Фактичний час може відрізнятися на 20–30 хв.\n'
+                      'Фактичний час може відрізнятися на 20–30 хв. '
                       'Джерело: Волиньобленерго.',
                       style: TextStyle(
-                        fontSize: 10.5,
-                        height: 1.35,
-                        color: scheme.onSurface.withValues(alpha: 0.5),
+                        fontSize: 10,
+                        height: 1.25,
+                        color: scheme.onSurface.withValues(alpha: 0.55),
                       ),
                     ),
                   ],
                 ),
               );
 
-    // Scroll only while the NSPopover is still catching up to measured height.
-    return Material(
-      color: scheme.surface,
-      child: SingleChildScrollView(
-        physics: const ClampingScrollPhysics(),
+    // Top-aligned intrinsic column: measure this, not the full route viewport.
+    return Scaffold(
+      backgroundColor: scheme.surface,
+      body: Align(
+        alignment: Alignment.topCenter,
         child: KeyedSubtree(
           key: _contentKey,
           child: Column(
@@ -317,7 +323,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _chrome(ColorScheme scheme) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 10, 6, 6),
+      padding: const EdgeInsets.fromLTRB(12, 8, 4, 2),
       child: Row(
         children: [
           Expanded(
@@ -327,15 +333,17 @@ class _HomeScreenState extends State<HomeScreen> {
                 Text(
                   'Луцьк',
                   style: TextStyle(
-                    fontSize: 18,
+                    fontSize: 17,
                     fontWeight: FontWeight.w700,
                     color: scheme.onSurface,
+                    height: 1.15,
                   ),
                 ),
                 Text(
                   _fmt(DateTime.now()),
                   style: TextStyle(
                     fontSize: 11,
+                    height: 1.2,
                     color: scheme.onSurface.withValues(alpha: 0.55),
                   ),
                 ),
@@ -345,6 +353,8 @@ class _HomeScreenState extends State<HomeScreen> {
           IconButton(
             tooltip: widget.isDark ? 'Світла тема' : 'Темна тема',
             visualDensity: VisualDensity.compact,
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
             onPressed: () => widget.onThemeChanged(!widget.isDark),
             icon: Icon(
               widget.isDark ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
@@ -354,12 +364,16 @@ class _HomeScreenState extends State<HomeScreen> {
           IconButton(
             tooltip: 'Оновити',
             visualDensity: VisualDensity.compact,
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
             onPressed: _loading ? null : () => _load(force: true),
             icon: const Icon(Icons.refresh, size: 18),
           ),
           IconButton(
             tooltip: 'Вийти',
             visualDensity: VisualDensity.compact,
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
             onPressed: widget.statusBar.quit,
             icon: const Icon(Icons.power_settings_new, size: 18),
           ),
@@ -607,7 +621,7 @@ class _HomeScreenState extends State<HomeScreen> {
             : scheme.onSurface.withValues(alpha: 0.85));
 
     return Container(
-      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
       decoration: BoxDecoration(
         color: scheme.surfaceContainerHighest.withValues(alpha: 0.4),
         borderRadius: BorderRadius.circular(10),
@@ -615,6 +629,7 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
         children: [
           Text(
             'Черга ${row.queue.isEmpty ? '—' : row.queue}',
@@ -624,7 +639,7 @@ class _HomeScreenState extends State<HomeScreen> {
               color: scheme.onSurface,
             ),
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 4),
           Text(
             statusLabel,
             style: TextStyle(
@@ -634,7 +649,7 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           ),
           if (countdown != null) ...[
-            const SizedBox(height: 4),
+            const SizedBox(height: 3),
             Text(
               countdown.line,
               style: TextStyle(
@@ -644,10 +659,10 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ),
           ],
-          const SizedBox(height: 12),
+          const SizedBox(height: 8),
           DayTimeline(intervals: row.intervals),
           if (tomorrow != null) ...[
-            const SizedBox(height: 14),
+            const SizedBox(height: 10),
             Text(
               'Завтра',
               style: TextStyle(
@@ -656,17 +671,17 @@ class _HomeScreenState extends State<HomeScreen> {
                 color: scheme.onSurface.withValues(alpha: 0.75),
               ),
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: 4),
             DayTimeline(intervals: tomorrow.intervals, showNowMarker: false),
           ],
-          const SizedBox(height: 14),
+          const SizedBox(height: 6),
           Text(
             'Оновлено ${_fetchedHint.hour.toString().padLeft(2, '0')}:'
             '${_fetchedHint.minute.toString().padLeft(2, '0')}',
             style: TextStyle(
               fontSize: 10,
-              height: 1.2,
-              color: scheme.onSurface.withValues(alpha: 0.4),
+              height: 1.15,
+              color: scheme.onSurface.withValues(alpha: 0.45),
             ),
           ),
         ],

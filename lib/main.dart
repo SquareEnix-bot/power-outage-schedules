@@ -72,6 +72,7 @@ class _LutskOutagesAppState extends State<LutskOutagesApp> {
           brightness: Brightness.dark,
           surface: const Color(0xFF1A1D21),
         ),
+        scaffoldBackgroundColor: const Color(0xFF1A1D21),
         useMaterial3: true,
         fontFamily: '.SF Pro Text',
       ),

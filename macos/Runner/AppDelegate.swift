@@ -10,7 +10,8 @@ class AppDelegate: FlutterAppDelegate {
   override init() {
     super.init()
     popover.behavior = .transient
-    popover.animates = true
+    // Avoid size animation fighting measured content height updates.
+    popover.animates = false
   }
 
   override func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
@@ -39,7 +40,7 @@ class AppDelegate: FlutterAppDelegate {
 
     let content = PopoverContentController(flutterViewController: flutterViewController)
     // Compact starter size; Flutter reports measured content via setPopoverContentSize.
-    popover.contentSize = NSSize(width: 400, height: 260)
+    popover.contentSize = NSSize(width: 400, height: 240)
     popover.contentViewController = content
 
     // Register before the Flutter UI starts fetching in HomeScreen.initState.

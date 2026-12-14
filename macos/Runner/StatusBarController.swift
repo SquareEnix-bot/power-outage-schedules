@@ -49,12 +49,10 @@ final class StatusBarController {
           }
           let size = NSSize(
             width: max(320, min(width, 480)),
-            height: max(180, min(height, 560))
+            height: max(120, min(height, 560))
           )
           DispatchQueue.main.async {
-            self.popover.contentSize = size
-            self.popover.contentViewController?.preferredContentSize = size
-            self.popover.contentViewController?.view.frame.size = size
+            self.applyPopoverSize(size)
           }
           result(nil)
         case "quit":
@@ -124,6 +122,25 @@ final class StatusBarController {
     default:
       return .unknown
     }
+  }
+
+  private func applyPopoverSize(_ size: NSSize) {
+    let wasAnimating = popover.animates
+    popover.animates = false
+    if let content = popover.contentViewController as? PopoverContentController {
+      content.applyFittedSize(size)
+    } else {
+      popover.contentViewController?.preferredContentSize = size
+      popover.contentViewController?.view.setFrameSize(size)
+    }
+    // Assigning contentSize is what actually shrinks the NSPopover chrome.
+    popover.contentSize = size
+    popover.animates = wasAnimating
+    NSLog(
+      "lutsk_outages: popover contentSize → %.0fx%.0f",
+      size.width,
+      size.height
+    )
   }
 
   private static func doubleValue(_ raw: Any?) -> Double? {

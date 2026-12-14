@@ -3,6 +3,7 @@ import FlutterMacOS
 
 final class PopoverContentController: NSViewController {
   private let flutterViewController: FlutterViewController
+  private var fittedSize = NSSize(width: 400, height: 240)
 
   init(flutterViewController: FlutterViewController) {
     self.flutterViewController = flutterViewController
@@ -15,8 +16,11 @@ final class PopoverContentController: NSViewController {
   }
 
   override func loadView() {
-    preferredContentSize = NSSize(width: 400, height: 260)
-    view = NSView(frame: NSRect(x: 0, y: 0, width: 400, height: 260))
+    preferredContentSize = fittedSize
+    view = NSView(frame: NSRect(origin: .zero, size: fittedSize))
+    // Match Flutter dark surface so any transient letterbox isn't pure black.
+    view.wantsLayer = true
+    view.layer?.backgroundColor = NSColor(calibratedRed: 0.102, green: 0.114, blue: 0.129, alpha: 1).cgColor
   }
 
   override func viewDidLoad() {
@@ -36,5 +40,14 @@ final class PopoverContentController: NSViewController {
     super.viewDidAppear()
     view.window?.makeKeyAndOrderFront(nil)
     NSApp.activate(ignoringOtherApps: true)
+  }
+
+  /// Drive both preferredContentSize and the hosting view frame.
+  func applyFittedSize(_ size: NSSize) {
+    fittedSize = size
+    preferredContentSize = size
+    view.setFrameSize(size)
+    view.needsLayout = true
+    view.layoutSubtreeIfNeeded()
   }
 }
