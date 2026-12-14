@@ -282,7 +282,7 @@ final class VolynWebFetcher: NSObject, WKNavigationDelegate, WKScriptMessageHand
     }
   }
 
-  private func handlePostJSResult(_ result: Result<Any?, Error>) {
+  private func handlePostJSResult(_ result: Result<Any, Error>) {
     switch result {
     case .failure(let error):
       finishError(code: "post", message: error.localizedDescription)
