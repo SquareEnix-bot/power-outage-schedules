@@ -6,7 +6,7 @@ class DayTimeline extends StatelessWidget {
   const DayTimeline({
     super.key,
     required this.intervals,
-    this.height = 14,
+    this.height = 8,
     this.showNowMarker = true,
   });
 
@@ -34,8 +34,8 @@ class DayTimeline extends StatelessWidget {
             final width = constraints.maxWidth;
             final placements = _placements(outages, width);
             final needsBelow = placements.any((p) => !p.above);
-            final topPad = 14.0;
-            final bottomPad = needsBelow ? 14.0 : 0.0;
+            final topPad = 12.0;
+            final bottomPad = needsBelow ? 12.0 : 0.0;
 
             return SizedBox(
               height: topPad + height + bottomPad,
@@ -258,10 +258,12 @@ class _TimelinePainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final rrect = RRect.fromRectAndRadius(
       Offset.zero & size,
-      const Radius.circular(4),
+      const Radius.circular(3),
     );
     canvas.drawRRect(rrect, Paint()..color = powerColor);
 
+    canvas.save();
+    canvas.clipRRect(rrect);
     for (final o in outages) {
       final left = (o.startMinutes / dayMinutes) * size.width;
       final right = (o.endMinutes / dayMinutes) * size.width;
@@ -269,18 +271,18 @@ class _TimelinePainter extends CustomPainter {
         Rect.fromLTRB(left, 0, right, size.height),
         Paint()..color = outageColor,
       );
-      // No segment dividers / edge ticks — labels mark boundaries.
     }
 
-    // No vertical grid lines inside the bar; hour labels sit under it.
-
+    // Now marker stays inside the bar so it doesn't crowd hour labels / footer.
     if (nowMinutes != null) {
       final x = (nowMinutes!.clamp(0, dayMinutes) / dayMinutes) * size.width;
       final nowPaint = Paint()
         ..color = nowColor
-        ..strokeWidth = 1.5;
-      canvas.drawLine(Offset(x, -3), Offset(x, size.height + 3), nowPaint);
+        ..strokeWidth = 1.25
+        ..strokeCap = StrokeCap.round;
+      canvas.drawLine(Offset(x, 1), Offset(x, size.height - 1), nowPaint);
     }
+    canvas.restore();
 
     canvas.drawRRect(
       rrect,

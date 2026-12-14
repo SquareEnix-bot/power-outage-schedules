@@ -226,7 +226,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 : _error != null
                     ? _errorPane()
                     : ListView(
-                        padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
+                        padding: const EdgeInsets.fromLTRB(10, 4, 10, 12),
                         children: [
                           _selectors(scheme),
                           if (_match != null) ...[
@@ -543,7 +543,7 @@ class _HomeScreenState extends State<HomeScreen> {
     };
 
     return Container(
-      padding: const EdgeInsets.all(10),
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
       decoration: BoxDecoration(
         color: scheme.surfaceContainerHighest.withValues(alpha: 0.4),
         borderRadius: BorderRadius.circular(10),
@@ -553,8 +553,7 @@ class _HomeScreenState extends State<HomeScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'Черга ${row.queue.isEmpty ? '—' : row.queue}'
-            '${row.district.isEmpty ? '' : ' · ${row.district}'}',
+            'Черга ${row.queue.isEmpty ? '—' : row.queue}',
             style: TextStyle(
               fontSize: 12.5,
               fontWeight: FontWeight.w600,
@@ -570,7 +569,7 @@ class _HomeScreenState extends State<HomeScreen> {
               color: statusColor,
             ),
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 12),
           Text(
             'Сьогодні',
             style: TextStyle(
@@ -579,10 +578,10 @@ class _HomeScreenState extends State<HomeScreen> {
               color: scheme.onSurface.withValues(alpha: 0.75),
             ),
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: 6),
           DayTimeline(intervals: row.intervals),
           if (tomorrow != null) ...[
-            const SizedBox(height: 12),
+            const SizedBox(height: 14),
             Text(
               'Завтра',
               style: TextStyle(
@@ -591,17 +590,18 @@ class _HomeScreenState extends State<HomeScreen> {
                 color: scheme.onSurface.withValues(alpha: 0.75),
               ),
             ),
-            const SizedBox(height: 4),
+            const SizedBox(height: 6),
             DayTimeline(intervals: tomorrow.intervals, showNowMarker: false),
           ],
-          const SizedBox(height: 8),
+          const SizedBox(height: 14),
           Text(
-            'Кеш ${_fetchedHint.hour.toString().padLeft(2, '0')}:'
+            'Оновлено ${_fetchedHint.hour.toString().padLeft(2, '0')}:'
             '${_fetchedHint.minute.toString().padLeft(2, '0')}'
-            ' · автооновлення ~30 хв',
+            ' · наступне ~30 хв',
             style: TextStyle(
               fontSize: 10,
-              color: scheme.onSurface.withValues(alpha: 0.45),
+              height: 1.2,
+              color: scheme.onSurface.withValues(alpha: 0.4),
             ),
           ),
         ],
