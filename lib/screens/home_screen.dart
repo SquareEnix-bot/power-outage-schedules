@@ -165,11 +165,7 @@ class _HomeScreenState extends State<HomeScreen> {
           _loading = false;
           _error = e is OutageFetchException
               ? e
-              : OutageFetchException(
-                  kind: OutageFetchKind.unknown,
-                  title: 'Щось пішло не так',
-                  message: e.toString(),
-                );
+              : OutageFetchException.unknown;
         });
       }
       if (!fromWatch) {
@@ -355,7 +351,7 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
           const SizedBox(height: 8),
           Text(
-            'Джерело: energy.volyn.ua',
+            'Джерело: Волиньобленерго',
             style: TextStyle(
               fontSize: 10.5,
               color: scheme.onSurface.withValues(alpha: 0.42),

@@ -23,6 +23,31 @@ class OutageFetchException implements Exception {
 
   @override
   String toString() => '$title: $message';
+
+  /// Short, non-technical Ukrainian copy for the error pane.
+  static const blocked = OutageFetchException(
+    kind: OutageFetchKind.blocked,
+    title: 'Сайт тимчасово недоступний',
+    message: 'Спробуйте трохи пізніше.',
+  );
+
+  static const network = OutageFetchException(
+    kind: OutageFetchKind.network,
+    title: 'Немає зв’язку',
+    message: 'Перевірте інтернет і спробуйте ще раз.',
+  );
+
+  static const http = OutageFetchException(
+    kind: OutageFetchKind.http,
+    title: 'Не вдалося завантажити',
+    message: 'Спробуйте ще раз трохи пізніше.',
+  );
+
+  static const unknown = OutageFetchException(
+    kind: OutageFetchKind.unknown,
+    title: 'Щось пішло не так',
+    message: 'Спробуйте ще раз.',
+  );
 }
 
 /// Port of `/Users/macbook/Downloads/debug/lutsk_outages.py`.
@@ -61,31 +86,15 @@ class OutageApi {
       return await _fetchViaHttpClient(day: day, street: street);
     } on OutageFetchException {
       rethrow;
-    } on SocketException catch (e) {
-      throw OutageFetchException(
-        kind: OutageFetchKind.network,
-        title: 'Немає зв’язку',
-        message: 'Перевірте інтернет і спробуйте ще раз. (${e.message})',
-      );
-    } on HttpException catch (e) {
-      throw OutageFetchException(
-        kind: OutageFetchKind.network,
-        title: 'Немає зв’язку',
-        message: 'Не вдалося звернутися до Волиньобленерго. (${e.message})',
-      );
+    } on SocketException {
+      throw OutageFetchException.network;
+    } on HttpException {
+      throw OutageFetchException.network;
     } on HandshakeException {
-      throw const OutageFetchException(
-        kind: OutageFetchKind.network,
-        title: 'Немає зв’язку',
-        message: 'Помилка захищеного з’єднання з сайтом Волиньобленерго.',
-      );
+      throw OutageFetchException.network;
     } catch (e) {
       if (e is OutageFetchException) rethrow;
-      throw OutageFetchException(
-        kind: OutageFetchKind.unknown,
-        title: 'Щось пішло не так',
-        message: e.toString(),
-      );
+      throw OutageFetchException.unknown;
     }
   }
 
@@ -100,20 +109,10 @@ class OutageApi {
         'street': street,
       });
       if (html == null || html.trim().isEmpty) {
-        throw const OutageFetchException(
-          kind: OutageFetchKind.unknown,
-          title: 'Порожня відповідь',
-          message: 'WebView не повернув HTML графіка.',
-        );
+        throw OutageFetchException.unknown;
       }
       if (_looksLikeCfChallenge(html)) {
-        throw const OutageFetchException(
-          kind: OutageFetchKind.blocked,
-          title: 'Сайт тимчасово недоступний',
-          message:
-              'Волиньобленерго досі захищає сторінку (Cloudflare). Спробуйте пізніше.',
-          statusCode: 403,
-        );
+        throw OutageFetchException.blocked;
       }
       return html;
     } on MissingPluginException {
@@ -121,35 +120,17 @@ class OutageApi {
       return _fetchHtmlViaHttpClient(day: day, street: street);
     } on PlatformException catch (e) {
       final code = e.code;
-      final msg = e.message ?? e.toString();
-      if (code == 'blocked' || msg.toLowerCase().contains('cloudflare')) {
-        throw OutageFetchException(
-          kind: OutageFetchKind.blocked,
-          title: 'Сайт тимчасово недоступний',
-          message:
-              'Волиньобленерго зараз захищає сторінку (Cloudflare). Спробуйте пізніше.',
-          statusCode: 403,
-        );
+      final msg = (e.message ?? '').toLowerCase();
+      if (code == 'blocked' || msg.contains('cloudflare')) {
+        throw OutageFetchException.blocked;
       }
       if (code == 'timeout' || code == 'nav' || code == 'network') {
-        throw OutageFetchException(
-          kind: OutageFetchKind.network,
-          title: 'Немає зв’язку',
-          message: msg,
-        );
+        throw OutageFetchException.network;
       }
       if (code == 'http') {
-        throw OutageFetchException(
-          kind: OutageFetchKind.http,
-          title: 'Не вдалося завантажити графік',
-          message: msg,
-        );
+        throw OutageFetchException.http;
       }
-      throw OutageFetchException(
-        kind: OutageFetchKind.unknown,
-        title: 'Не вдалося завантажити графік',
-        message: msg,
-      );
+      throw OutageFetchException.unknown;
     }
   }
 
@@ -198,21 +179,9 @@ class OutageApi {
       return;
     }
     if (_looksLikeCfChallenge(body) || statusCode == 403) {
-      throw OutageFetchException(
-        kind: OutageFetchKind.blocked,
-        title: 'Сайт тимчасово недоступний',
-        message:
-            'Волиньобленерго зараз захищає сторінку (Cloudflare). '
-            'Це не ваша мережа — спробуйте пізніше.',
-        statusCode: statusCode,
-      );
+      throw OutageFetchException.blocked;
     }
-    throw OutageFetchException(
-      kind: OutageFetchKind.http,
-      title: 'Не вдалося завантажити графік',
-      message: 'Сервер відповів кодом $statusCode. Спробуйте ще раз.',
-      statusCode: statusCode,
-    );
+    throw OutageFetchException.http;
   }
 
   static bool _looksLikeCfChallenge(String body) {

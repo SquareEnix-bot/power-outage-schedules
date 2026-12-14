@@ -2,16 +2,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lutsk_outages/services/outage_api.dart';
 
 void main() {
-  test('OutageFetchException carries Ukrainian UI copy', () {
-    const err = OutageFetchException(
-      kind: OutageFetchKind.blocked,
-      title: 'Сайт тимчасово недоступний',
-      message: 'Cloudflare',
-      statusCode: 403,
-    );
+  test('OutageFetchException carries short Ukrainian UI copy', () {
+    const err = OutageFetchException.blocked;
     expect(err.kind, OutageFetchKind.blocked);
-    expect(err.statusCode, 403);
-    expect(err.toString(), contains('Сайт тимчасово недоступний'));
+    expect(err.title, 'Сайт тимчасово недоступний');
+    expect(err.message, 'Спробуйте трохи пізніше.');
+    expect(err.message.toLowerCase(), isNot(contains('cloudflare')));
+    expect(err.message.toLowerCase(), isNot(contains('http')));
   });
 
   test('parseRows keeps only Луцьк and extracts intervals', () {
