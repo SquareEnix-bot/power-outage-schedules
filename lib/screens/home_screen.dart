@@ -590,6 +590,13 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  static bool _hasOutages(List<String> intervals) {
+    for (final raw in intervals) {
+      if (TimeInterval.tryParse(raw) != null) return true;
+    }
+    return false;
+  }
+
   Widget _resultPane(ColorScheme scheme) {
     final row = _match!;
     final tomorrow = _matchTomorrow;
@@ -654,7 +661,17 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           ],
           const SizedBox(height: 12),
-          DayTimeline(intervals: row.intervals),
+          if (_hasOutages(row.intervals))
+            DayTimeline(intervals: row.intervals)
+          else
+            Text(
+              'Відключень нема',
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: scheme.onSurface.withValues(alpha: 0.72),
+              ),
+            ),
           if (tomorrow != null) ...[
             const SizedBox(height: 14),
             Text(
@@ -666,7 +683,17 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ),
             const SizedBox(height: 6),
-            DayTimeline(intervals: tomorrow.intervals, showNowMarker: false),
+            if (_hasOutages(tomorrow.intervals))
+              DayTimeline(intervals: tomorrow.intervals, showNowMarker: false)
+            else
+              Text(
+                'Відключень нема',
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: scheme.onSurface.withValues(alpha: 0.72),
+                ),
+              ),
           ],
           const SizedBox(height: 10),
           Text(
