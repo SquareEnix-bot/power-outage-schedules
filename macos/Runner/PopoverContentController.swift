@@ -3,7 +3,7 @@ import FlutterMacOS
 
 final class PopoverContentController: NSViewController {
   private let flutterViewController: FlutterViewController
-  private var fittedSize = NSSize(width: 400, height: 240)
+  private var fittedSize = NSSize(width: 400, height: 320)
 
   init(flutterViewController: FlutterViewController) {
     self.flutterViewController = flutterViewController

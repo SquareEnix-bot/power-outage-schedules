@@ -40,7 +40,7 @@ class AppDelegate: FlutterAppDelegate {
 
     let content = PopoverContentController(flutterViewController: flutterViewController)
     // Compact starter size; Flutter reports measured content via setPopoverContentSize.
-    popover.contentSize = NSSize(width: 400, height: 240)
+    popover.contentSize = NSSize(width: 400, height: 320)
     popover.contentViewController = content
 
     // Register before the Flutter UI starts fetching in HomeScreen.initState.

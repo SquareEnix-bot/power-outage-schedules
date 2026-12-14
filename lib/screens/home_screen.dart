@@ -36,7 +36,9 @@ class _HomeScreenState extends State<HomeScreen> {
   /// Background poll aligned with cache TTL.
   static const _watchInterval = Duration(minutes: 15);
   static const _popoverWidth = 400.0;
-  static const _popoverMaxHeight = 520.0;
+  static const _popoverMaxHeight = 560.0;
+  /// Extra points so measured height never clips after native resize.
+  static const _popoverHeightPad = 16.0;
 
   bool _loading = true;
   bool _refreshing = false;
@@ -203,10 +205,10 @@ class _HomeScreenState extends State<HomeScreen> {
     if (!mounted) return;
     final box = _contentKey.currentContext?.findRenderObject() as RenderBox?;
     if (box == null || !box.hasSize) return;
-    // Ceil so fractional layout never clips the disclaimer line.
-    final height = box.size.height.ceilToDouble().clamp(120.0, _popoverMaxHeight);
+    final height = (box.size.height.ceilToDouble() + _popoverHeightPad)
+        .clamp(160.0, _popoverMaxHeight);
     if (_lastPopoverHeight != null &&
-        (height - _lastPopoverHeight!).abs() < 0.5) {
+        (height - _lastPopoverHeight!).abs() < 1.0) {
       return;
     }
     _lastPopoverHeight = height;
@@ -256,7 +258,7 @@ class _HomeScreenState extends State<HomeScreen> {
     _schedulePopoverResize();
     final body = _loading
         ? const Padding(
-            padding: EdgeInsets.symmetric(vertical: 20),
+            padding: EdgeInsets.symmetric(vertical: 28),
             child: Center(
               child: SizedBox(
                 width: 22,
@@ -268,17 +270,17 @@ class _HomeScreenState extends State<HomeScreen> {
         : _error != null
             ? _errorPane()
             : Padding(
-                padding: const EdgeInsets.fromLTRB(10, 0, 10, 6),
+                padding: const EdgeInsets.fromLTRB(10, 2, 10, 10),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     _selectors(scheme),
                     if (_match != null) ...[
-                      const SizedBox(height: 6),
+                      const SizedBox(height: 10),
                       _resultPane(scheme),
                     ] else if (_street != null && _house != null) ...[
-                      const SizedBox(height: 6),
+                      const SizedBox(height: 10),
                       Text(
                         'Для цієї адреси сьогодні записів немає.',
                         style: TextStyle(
@@ -287,25 +289,25 @@ class _HomeScreenState extends State<HomeScreen> {
                         ),
                       ),
                     ],
-                    const SizedBox(height: 6),
+                    const SizedBox(height: 10),
                     Text(
-                      'Фактичний час може відрізнятися на 20–30 хв. '
+                      'Фактичний час може відрізнятися на 20–30 хв.\n'
                       'Джерело: Волиньобленерго.',
                       style: TextStyle(
-                        fontSize: 10,
-                        height: 1.25,
-                        color: scheme.onSurface.withValues(alpha: 0.55),
+                        fontSize: 10.5,
+                        height: 1.35,
+                        color: scheme.onSurface.withValues(alpha: 0.5),
                       ),
                     ),
                   ],
                 ),
               );
 
-    // Top-aligned intrinsic column: measure this, not the full route viewport.
+    // Scroll absorbs any transient mismatch while the popover grows to fit.
     return Scaffold(
       backgroundColor: scheme.surface,
-      body: Align(
-        alignment: Alignment.topCenter,
+      body: SingleChildScrollView(
+        physics: const ClampingScrollPhysics(),
         child: KeyedSubtree(
           key: _contentKey,
           child: Column(
@@ -323,7 +325,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _chrome(ColorScheme scheme) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 8, 4, 2),
+      padding: const EdgeInsets.fromLTRB(12, 10, 6, 6),
       child: Row(
         children: [
           Expanded(
@@ -333,17 +335,15 @@ class _HomeScreenState extends State<HomeScreen> {
                 Text(
                   'Луцьк',
                   style: TextStyle(
-                    fontSize: 17,
+                    fontSize: 18,
                     fontWeight: FontWeight.w700,
                     color: scheme.onSurface,
-                    height: 1.15,
                   ),
                 ),
                 Text(
                   _fmt(DateTime.now()),
                   style: TextStyle(
                     fontSize: 11,
-                    height: 1.2,
                     color: scheme.onSurface.withValues(alpha: 0.55),
                   ),
                 ),
@@ -353,8 +353,6 @@ class _HomeScreenState extends State<HomeScreen> {
           IconButton(
             tooltip: widget.isDark ? 'Світла тема' : 'Темна тема',
             visualDensity: VisualDensity.compact,
-            padding: EdgeInsets.zero,
-            constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
             onPressed: () => widget.onThemeChanged(!widget.isDark),
             icon: Icon(
               widget.isDark ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
@@ -364,16 +362,12 @@ class _HomeScreenState extends State<HomeScreen> {
           IconButton(
             tooltip: 'Оновити',
             visualDensity: VisualDensity.compact,
-            padding: EdgeInsets.zero,
-            constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
             onPressed: _loading ? null : () => _load(force: true),
             icon: const Icon(Icons.refresh, size: 18),
           ),
           IconButton(
             tooltip: 'Вийти',
             visualDensity: VisualDensity.compact,
-            padding: EdgeInsets.zero,
-            constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
             onPressed: widget.statusBar.quit,
             icon: const Icon(Icons.power_settings_new, size: 18),
           ),
@@ -621,7 +615,7 @@ class _HomeScreenState extends State<HomeScreen> {
             : scheme.onSurface.withValues(alpha: 0.85));
 
     return Container(
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
       decoration: BoxDecoration(
         color: scheme.surfaceContainerHighest.withValues(alpha: 0.4),
         borderRadius: BorderRadius.circular(10),
@@ -639,7 +633,7 @@ class _HomeScreenState extends State<HomeScreen> {
               color: scheme.onSurface,
             ),
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: 6),
           Text(
             statusLabel,
             style: TextStyle(
@@ -649,7 +643,7 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           ),
           if (countdown != null) ...[
-            const SizedBox(height: 3),
+            const SizedBox(height: 4),
             Text(
               countdown.line,
               style: TextStyle(
@@ -659,10 +653,10 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ),
           ],
-          const SizedBox(height: 8),
+          const SizedBox(height: 12),
           DayTimeline(intervals: row.intervals),
           if (tomorrow != null) ...[
-            const SizedBox(height: 10),
+            const SizedBox(height: 14),
             Text(
               'Завтра',
               style: TextStyle(
@@ -671,17 +665,17 @@ class _HomeScreenState extends State<HomeScreen> {
                 color: scheme.onSurface.withValues(alpha: 0.75),
               ),
             ),
-            const SizedBox(height: 4),
+            const SizedBox(height: 6),
             DayTimeline(intervals: tomorrow.intervals, showNowMarker: false),
           ],
-          const SizedBox(height: 6),
+          const SizedBox(height: 10),
           Text(
             'Оновлено ${_fetchedHint.hour.toString().padLeft(2, '0')}:'
             '${_fetchedHint.minute.toString().padLeft(2, '0')}',
             style: TextStyle(
               fontSize: 10,
-              height: 1.15,
-              color: scheme.onSurface.withValues(alpha: 0.45),
+              height: 1.2,
+              color: scheme.onSurface.withValues(alpha: 0.4),
             ),
           ),
         ],
