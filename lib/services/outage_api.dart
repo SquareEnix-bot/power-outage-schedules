@@ -3,6 +3,26 @@ import 'dart:io';
 
 import '../models/outage_row.dart';
 
+enum OutageFetchKind { blocked, http, network, unknown }
+
+/// Typed fetch failure with Ukrainian UI copy.
+class OutageFetchException implements Exception {
+  const OutageFetchException({
+    required this.kind,
+    required this.title,
+    required this.message,
+    this.statusCode,
+  });
+
+  final OutageFetchKind kind;
+  final String title;
+  final String message;
+  final int? statusCode;
+
+  @override
+  String toString() => '$title: $message';
+}
+
 /// Port of `/Users/macbook/Downloads/debug/lutsk_outages.py`.
 class OutageApi {
   OutageApi({HttpClient? client}) : _client = client ?? HttpClient();
@@ -22,25 +42,53 @@ class OutageApi {
     required String day,
     String street = '',
   }) async {
-    await _warmSession();
-    final body = Uri(
-      queryParameters: {
-        'formGpvDate': day,
-        'formCity': city,
-        'formStreet': street,
-        'searchForm': 'searchFromForm',
-      },
-    ).query;
-    final request = await _client.postUrl(Uri.parse(sourcePost));
-    _applyHeaders(request, includeForm: true);
-    request.add(utf8.encode(body));
-    final response = await request.close();
-    _storeCookies(response.cookies);
-    final htmlText = await response.transform(utf8.decoder).join();
-    if (response.statusCode < 200 || response.statusCode >= 300) {
-      throw Exception('HTTP ${response.statusCode} від Волиньобленерго');
+    try {
+      await _warmSession();
+      final body = Uri(
+        queryParameters: {
+          'formGpvDate': day,
+          'formCity': city,
+          'formStreet': street,
+          'searchForm': 'searchFromForm',
+        },
+      ).query;
+      final request = await _client.postUrl(Uri.parse(sourcePost));
+      _applyHeaders(request, includeForm: true);
+      request.add(utf8.encode(body));
+      final response = await request.close();
+      _storeCookies(response.cookies);
+      final htmlText = await response.transform(utf8.decoder).join();
+      _ensureOk(response.statusCode, htmlText);
+      return parseRows(htmlText, day: day);
+    } on OutageFetchException {
+      rethrow;
+    } on SocketException catch (e) {
+      throw OutageFetchException(
+        kind: OutageFetchKind.network,
+        title: 'Немає зв’язку',
+        message:
+            'Перевірте інтернет і спробуйте ще раз. (${e.message})',
+      );
+    } on HttpException catch (e) {
+      throw OutageFetchException(
+        kind: OutageFetchKind.network,
+        title: 'Немає зв’язку',
+        message: 'Не вдалося звернутися до Волиньобленерго. (${e.message})',
+      );
+    } on HandshakeException {
+      throw const OutageFetchException(
+        kind: OutageFetchKind.network,
+        title: 'Немає зв’язку',
+        message: 'Помилка захищеного з’єднання з сайтом Волиньобленерго.',
+      );
+    } catch (e) {
+      if (e is OutageFetchException) rethrow;
+      throw OutageFetchException(
+        kind: OutageFetchKind.unknown,
+        title: 'Щось пішло не так',
+        message: e.toString(),
+      );
     }
-    return parseRows(htmlText, day: day);
   }
 
   Future<void> _warmSession() async {
@@ -48,7 +96,38 @@ class OutageApi {
     _applyHeaders(request);
     final response = await request.close();
     _storeCookies(response.cookies);
-    await response.drain<void>();
+    final htmlText = await response.transform(utf8.decoder).join();
+    _ensureOk(response.statusCode, htmlText);
+  }
+
+  static void _ensureOk(int statusCode, String body) {
+    if (statusCode >= 200 && statusCode < 300 && !_looksLikeCfChallenge(body)) {
+      return;
+    }
+    if (_looksLikeCfChallenge(body) || statusCode == 403) {
+      throw OutageFetchException(
+        kind: OutageFetchKind.blocked,
+        title: 'Сайт тимчасово недоступний',
+        message:
+            'Волиньобленерго зараз захищає сторінку (Cloudflare). '
+            'Це не ваша мережа — спробуйте пізніше.',
+        statusCode: statusCode,
+      );
+    }
+    throw OutageFetchException(
+      kind: OutageFetchKind.http,
+      title: 'Не вдалося завантажити графік',
+      message: 'Сервер відповів кодом $statusCode. Спробуйте ще раз.',
+      statusCode: statusCode,
+    );
+  }
+
+  static bool _looksLikeCfChallenge(String body) {
+    final lower = body.toLowerCase();
+    return lower.contains('just a moment') ||
+        lower.contains('cf-mitigated') ||
+        lower.contains('challenges.cloudflare.com') ||
+        lower.contains('enable javascript and cookies');
   }
 
   void _applyHeaders(HttpClientRequest request, {bool includeForm = false}) {

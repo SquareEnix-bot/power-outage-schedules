@@ -1,9 +1,11 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
 import '../models/outage_row.dart';
 import '../services/notification_service.dart';
+import '../services/outage_api.dart';
 import '../services/outage_repository.dart';
 import '../services/prefs_store.dart';
 import '../services/status_bar_bridge.dart';
@@ -37,7 +39,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   bool _loading = true;
   bool _refreshing = false;
-  String? _error;
+  OutageFetchException? _error;
   List<OutageRow> _today = const [];
   List<OutageRow> _tomorrow = const [];
   DateTime _fetchedHint = DateTime.now();
@@ -162,7 +164,13 @@ class _HomeScreenState extends State<HomeScreen> {
       if (!quiet) {
         setState(() {
           _loading = false;
-          _error = e.toString();
+          _error = e is OutageFetchException
+              ? e
+              : OutageFetchException(
+                  kind: OutageFetchKind.unknown,
+                  title: 'Щось пішло не так',
+                  message: e.toString(),
+                );
         });
       }
       if (!fromWatch) {
@@ -311,21 +319,51 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _errorPane() {
+    final scheme = Theme.of(context).colorScheme;
+    final err = _error!;
+    final muted = scheme.onSurface.withValues(alpha: 0.62);
     return Padding(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          const Text(
-            'Не вдалося завантажити',
-            style: TextStyle(fontWeight: FontWeight.w600),
+          CustomPaint(
+            size: const Size(88, 72),
+            painter: _ErrorIllustrationPainter(
+              accent: scheme.primary,
+              muted: scheme.onSurface.withValues(alpha: 0.22),
+              kind: err.kind,
+            ),
           ),
-          const SizedBox(height: 6),
-          Text(_error!, textAlign: TextAlign.center, style: const TextStyle(fontSize: 12)),
-          const SizedBox(height: 12),
-          FilledButton(
-            onPressed: () => _load(force: true),
-            child: const Text('Спробувати знову'),
+          const SizedBox(height: 14),
+          Text(
+            err.title,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w700,
+              color: scheme.onSurface,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            err.message,
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 12.5, height: 1.4, color: muted),
+          ),
+          const SizedBox(height: 18),
+          FilledButton.icon(
+            onPressed: _loading ? null : () => _load(force: true),
+            icon: const Icon(Icons.refresh, size: 18),
+            label: const Text('Спробувати знову'),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'Джерело: energy.volyn.ua',
+            style: TextStyle(
+              fontSize: 10.5,
+              color: scheme.onSurface.withValues(alpha: 0.42),
+            ),
           ),
         ],
       ),
@@ -577,5 +615,91 @@ class _HomeScreenState extends State<HomeScreen> {
         ],
       ),
     );
+  }
+}
+
+/// Lightweight SVG-style illustration for the error pane (no asset dependency).
+class _ErrorIllustrationPainter extends CustomPainter {
+  _ErrorIllustrationPainter({
+    required this.accent,
+    required this.muted,
+    required this.kind,
+  });
+
+  final Color accent;
+  final Color muted;
+  final OutageFetchKind kind;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final cloudPaint = Paint()
+      ..color = muted
+      ..style = PaintingStyle.fill;
+    final stroke = Paint()
+      ..color = accent.withValues(alpha: 0.85)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.2
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+
+    // Soft cloud.
+    final cloud = Path()
+      ..moveTo(size.width * 0.22, size.height * 0.55)
+      ..cubicTo(
+        size.width * 0.18,
+        size.height * 0.32,
+        size.width * 0.42,
+        size.height * 0.18,
+        size.width * 0.52,
+        size.height * 0.34,
+      )
+      ..cubicTo(
+        size.width * 0.62,
+        size.height * 0.16,
+        size.width * 0.86,
+        size.height * 0.28,
+        size.width * 0.80,
+        size.height * 0.55,
+      )
+      ..close();
+    canvas.drawPath(cloud, cloudPaint);
+
+    // Lightning bolt (power motif).
+    final bolt = Path()
+      ..moveTo(size.width * 0.58, size.height * 0.18)
+      ..lineTo(size.width * 0.42, size.height * 0.48)
+      ..lineTo(size.width * 0.52, size.height * 0.48)
+      ..lineTo(size.width * 0.40, size.height * 0.82)
+      ..lineTo(size.width * 0.62, size.height * 0.46)
+      ..lineTo(size.width * 0.52, size.height * 0.46)
+      ..close();
+    canvas.drawPath(
+      bolt,
+      Paint()
+        ..color = accent
+        ..style = PaintingStyle.fill,
+    );
+
+    if (kind == OutageFetchKind.blocked || kind == OutageFetchKind.network) {
+      // Small dashed arc = “blocked / unreachable”.
+      final rect = Rect.fromCenter(
+        center: Offset(size.width * 0.78, size.height * 0.72),
+        width: size.width * 0.28,
+        height: size.height * 0.28,
+      );
+      canvas.drawArc(rect, -math.pi * 0.15, math.pi * 1.1, false, stroke);
+      canvas.drawLine(
+        Offset(size.width * 0.70, size.height * 0.64),
+        Offset(size.width * 0.86, size.height * 0.80),
+        stroke,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _ErrorIllustrationPainter oldDelegate) {
+    return oldDelegate.accent != accent ||
+        oldDelegate.muted != muted ||
+        oldDelegate.kind != kind;
   }
 }
