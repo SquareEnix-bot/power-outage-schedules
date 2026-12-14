@@ -22,9 +22,16 @@ class OutageRepository {
         return cached.rows;
       }
     }
-    final rows = await _api.fetchLutsk(day: day);
-    await _cache.write(day, rows);
-    return rows;
+    try {
+      final rows = await _api.fetchLutsk(day: day);
+      await _cache.write(day, rows);
+      return rows;
+    } catch (_) {
+      // Prefer stale schedule over a hard failure when live fetch fails.
+      final stale = await _cache.read(day);
+      if (stale != null) return stale.rows;
+      rethrow;
+    }
   }
 
   static List<String> uniqueStreets(List<OutageRow> rows) {

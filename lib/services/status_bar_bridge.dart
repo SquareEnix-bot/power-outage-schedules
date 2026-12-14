@@ -47,4 +47,83 @@ class StatusBarBridge {
     }
     return PowerTrayStatus.powerOn;
   }
+
+  /// Minutes until next outage, or until restore if already in an outage window.
+  static PowerCountdown? countdownFor(
+    OutageRow? today, {
+    OutageRow? tomorrow,
+    DateTime? now,
+  }) {
+    if (today == null) return null;
+    final n = now ?? DateTime.now();
+    final minutes = n.hour * 60 + n.minute;
+
+    for (final raw in today.intervals) {
+      final i = TimeInterval.tryParse(raw);
+      if (i == null) continue;
+      if (minutes >= i.startMinutes && minutes < i.endMinutes) {
+        final left = i.endMinutes - minutes;
+        return PowerCountdown(
+          inOutage: true,
+          minutesLeft: left,
+          untilLabel: _clock(i.endMinutes),
+        );
+      }
+    }
+
+    for (final raw in today.intervals) {
+      final i = TimeInterval.tryParse(raw);
+      if (i == null) continue;
+      if (i.startMinutes > minutes) {
+        return PowerCountdown(
+          inOutage: false,
+          minutesLeft: i.startMinutes - minutes,
+          untilLabel: _clock(i.startMinutes),
+        );
+      }
+    }
+
+    if (tomorrow != null) {
+      final intervals = tomorrow.intervals
+          .map(TimeInterval.tryParse)
+          .whereType<TimeInterval>()
+          .toList()
+        ..sort((a, b) => a.startMinutes.compareTo(b.startMinutes));
+      if (intervals.isNotEmpty) {
+        final i = intervals.first;
+        final left = (24 * 60 - minutes) + i.startMinutes;
+        return PowerCountdown(
+          inOutage: false,
+          minutesLeft: left,
+          untilLabel: _clock(i.startMinutes),
+        );
+      }
+    }
+    return null;
+  }
+
+  static String _clock(int minutes) {
+    final h = (minutes ~/ 60).clamp(0, 24);
+    final m = minutes % 60;
+    return '${h.toString().padLeft(2, '0')}:${m.toString().padLeft(2, '0')}';
+  }
+}
+
+class PowerCountdown {
+  const PowerCountdown({
+    required this.inOutage,
+    required this.minutesLeft,
+    required this.untilLabel,
+  });
+
+  final bool inOutage;
+  final int minutesLeft;
+  final String untilLabel;
+
+  String get line {
+    if (inOutage) {
+      return 'Зараз відключення · до $untilLabel';
+    }
+    return 'До відключення: $minutesLeft хв';
+  }
 }

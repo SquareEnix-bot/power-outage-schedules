@@ -33,8 +33,8 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  /// Background poll aligned with cache TTL (~30–45 min).
-  static const _watchInterval = Duration(minutes: 30);
+  /// Background poll aligned with cache TTL.
+  static const _watchInterval = Duration(minutes: 15);
 
   bool _loading = true;
   bool _refreshing = false;
@@ -181,9 +181,13 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   void _pushTrayStatus() {
-    widget.statusBar.setPowerStatus(
-      StatusBarBridge.statusFor(_match),
+    unawaited(
+      widget.statusBar.setPowerStatus(
+        StatusBarBridge.statusFor(_match),
+      ),
     );
+    // Refresh countdown line each minute.
+    if (mounted) setState(() {});
   }
 
   List<String> get _streets => OutageRepository.uniqueStreets(_today);
@@ -541,6 +545,10 @@ class _HomeScreenState extends State<HomeScreen> {
     final row = _match!;
     final tomorrow = _matchTomorrow;
     final tray = StatusBarBridge.statusFor(row);
+    final countdown = StatusBarBridge.countdownFor(
+      row,
+      tomorrow: tomorrow,
+    );
     final statusLabel = switch (tray) {
       PowerTrayStatus.outage => 'Зараз: відключення',
       PowerTrayStatus.powerOn => 'Зараз: є світло',
@@ -551,6 +559,11 @@ class _HomeScreenState extends State<HomeScreen> {
       PowerTrayStatus.powerOn => const Color(0xFF2F9E64),
       PowerTrayStatus.unknown => scheme.onSurface.withValues(alpha: 0.5),
     };
+    final countdownColor = countdown == null
+        ? statusColor
+        : (countdown.inOutage
+            ? const Color(0xFFD64545)
+            : scheme.onSurface.withValues(alpha: 0.85));
 
     return Container(
       padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
@@ -579,6 +592,17 @@ class _HomeScreenState extends State<HomeScreen> {
               color: statusColor,
             ),
           ),
+          if (countdown != null) ...[
+            const SizedBox(height: 4),
+            Text(
+              countdown.line,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: countdownColor,
+              ),
+            ),
+          ],
           const SizedBox(height: 12),
           Text(
             'Сьогодні',
@@ -607,7 +631,7 @@ class _HomeScreenState extends State<HomeScreen> {
           Text(
             'Оновлено ${_fetchedHint.hour.toString().padLeft(2, '0')}:'
             '${_fetchedHint.minute.toString().padLeft(2, '0')}'
-            ' · наступне ~30 хв',
+            ' · наступне ~15 хв',
             style: TextStyle(
               fontSize: 10,
               height: 1.2,

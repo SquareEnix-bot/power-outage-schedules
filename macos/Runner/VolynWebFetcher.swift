@@ -3,7 +3,7 @@ import FlutterMacOS
 import WebKit
 
 /// Hidden WKWebView fetch that can pass Cloudflare’s JS challenge, then POST the schedule form.
-/// Implementation mirrors the verified standalone smoke harness.
+/// Fetches are serialized (queue) so today+tomorrow loads don’t collide on one WebView.
 final class VolynWebFetcher: NSObject, WKNavigationDelegate {
   static let channelName = "ua.energy.volyn.lutsk_outages/web_fetch"
 
@@ -12,15 +12,25 @@ final class VolynWebFetcher: NSObject, WKNavigationDelegate {
   private static let postURL =
     "https://www.energy.volyn.ua/spozhyvacham/perervy-u-elektropostachanni/hrafik-vidkliuchen/pagephp.php"
 
+  private struct Job {
+    let day: String
+    let city: String
+    let street: String
+    let result: FlutterResult
+  }
+
   private var channel: FlutterMethodChannel?
   private var webView: WKWebView?
   private var hostWindow: NSWindow?
   private var pendingResult: FlutterResult?
+  private var queue: [Job] = []
   private var day = ""
   private var city = "Луцьк"
   private var street = ""
   private var finished = false
   private var polling = false
+  /// Bumped on each new fetch / teardown so delayed poll/timeout callbacks no-op.
+  private var generation = 0
 
   func register(messenger: FlutterBinaryMessenger) {
     let channel = FlutterMethodChannel(name: Self.channelName, binaryMessenger: messenger)
@@ -44,7 +54,7 @@ final class VolynWebFetcher: NSObject, WKNavigationDelegate {
           )
           return
         }
-        self.startFetch(
+        self.enqueue(
           day: day,
           city: (city?.isEmpty == false) ? city! : "Луцьк",
           street: street,
@@ -56,26 +66,33 @@ final class VolynWebFetcher: NSObject, WKNavigationDelegate {
     }
   }
 
-  private func startFetch(
+  private func enqueue(
     day: String,
     city: String,
     street: String,
     result: @escaping FlutterResult
   ) {
+    let job = Job(day: day, city: city, street: street, result: result)
     if pendingResult != nil {
-      result(FlutterError(code: "busy", message: "Інший запит уже виконується", details: nil))
+      queue.append(job)
+      NSLog("VolynWebFetcher queued day=%@ (queue=%ld)", day, queue.count)
       return
     }
+    startJob(job)
+  }
 
-    self.day = day
-    self.city = city
-    self.street = street
-    pendingResult = result
+  private func startJob(_ job: Job) {
+    day = job.day
+    city = job.city
+    street = job.street
+    pendingResult = job.result
     finished = false
     polling = false
+    generation += 1
+    let gen = generation
     NSLog("VolynWebFetcher startFetch day=%@ city=%@", day, city)
 
-    tearDownWebView()
+    tearDownWebView(bumpGeneration: false)
 
     let wv = WKWebView(frame: NSRect(x: 0, y: 0, width: 1024, height: 768))
     wv.navigationDelegate = self
@@ -101,15 +118,20 @@ final class VolynWebFetcher: NSObject, WKNavigationDelegate {
       )
     )
 
-    // Backup if didFinish is delayed/missing under Flutter's run loop.
     DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
-      self?.startPolling()
+      guard let self, self.generation == gen, !self.finished else { return }
+      self.startPolling()
     }
 
     DispatchQueue.main.asyncAfter(deadline: .now() + 90) { [weak self] in
-      guard let self, !self.finished else { return }
+      guard let self, self.generation == gen, !self.finished else { return }
       self.finishError(code: "timeout", message: "Сайт відповідає занадто довго.")
     }
+  }
+
+  private func drainQueue() {
+    guard pendingResult == nil, !queue.isEmpty else { return }
+    startJob(queue.removeFirst())
   }
 
   func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
@@ -137,6 +159,7 @@ final class VolynWebFetcher: NSObject, WKNavigationDelegate {
 
   private func poll() {
     guard !finished, let webView else { return }
+    let gen = generation
     let js = """
     (function() {
       var t = (document.title || '').toLowerCase();
@@ -151,24 +174,30 @@ final class VolynWebFetcher: NSObject, WKNavigationDelegate {
     })();
     """
     webView.evaluateJavaScript(js) { [weak self] value, error in
-      guard let self, !self.finished else { return }
+      guard let self, self.generation == gen, !self.finished else { return }
       if let error {
         NSLog("VolynWebFetcher poll js error: %@", error.localizedDescription)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { self.poll() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
+          guard let self, self.generation == gen, !self.finished else { return }
+          self.poll()
+        }
         return
       }
       let state = value as? String ?? "wait"
-      NSLog("VolynWebFetcher poll state=%@", state)
       if state == "ready" {
         self.post()
       } else {
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { self.poll() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
+          guard let self, self.generation == gen, !self.finished else { return }
+          self.poll()
+        }
       }
     }
   }
 
   private func post() {
     guard !finished, let webView else { return }
+    let gen = generation
     let dayJS = Self.jsString(day)
     let cityJS = Self.jsString(city)
     let streetJS = Self.jsString(street)
@@ -195,7 +224,7 @@ final class VolynWebFetcher: NSObject, WKNavigationDelegate {
     """
     NSLog("VolynWebFetcher posting")
     webView.callAsyncJavaScript(body, arguments: [:], in: nil, in: .page) { [weak self] result in
-      guard let self else { return }
+      guard let self, self.generation == gen else { return }
       switch result {
       case .failure(let error):
         self.finishError(code: "post", message: error.localizedDescription)
@@ -247,8 +276,11 @@ final class VolynWebFetcher: NSObject, WKNavigationDelegate {
     NSLog("VolynWebFetcher success htmlLen=%ld", html.count)
     let result = pendingResult
     pendingResult = nil
-    tearDownWebView()
-    DispatchQueue.main.async { result?(html) }
+    tearDownWebView(bumpGeneration: true)
+    DispatchQueue.main.async { [weak self] in
+      result?(html)
+      self?.drainQueue()
+    }
   }
 
   private func finishError(code: String, message: String) {
@@ -257,13 +289,18 @@ final class VolynWebFetcher: NSObject, WKNavigationDelegate {
     NSLog("VolynWebFetcher error code=%@ message=%@", code, message)
     let result = pendingResult
     pendingResult = nil
-    tearDownWebView()
-    DispatchQueue.main.async {
+    tearDownWebView(bumpGeneration: true)
+    DispatchQueue.main.async { [weak self] in
       result?(FlutterError(code: code, message: message, details: nil))
+      self?.drainQueue()
     }
   }
 
-  private func tearDownWebView() {
+  private func tearDownWebView(bumpGeneration: Bool) {
+    if bumpGeneration {
+      generation += 1
+    }
+    polling = false
     webView?.stopLoading()
     webView?.navigationDelegate = nil
     webView = nil

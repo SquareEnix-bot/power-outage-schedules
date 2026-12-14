@@ -15,14 +15,15 @@ class CachedDay {
   final DateTime fetchedAt;
   final List<OutageRow> rows;
 
-  bool isFresh({Duration ttl = const Duration(minutes: 45)}) {
+  bool isFresh({Duration ttl = OutageCache.ttl}) {
     return DateTime.now().difference(fetchedAt) < ttl;
   }
 }
 
 class OutageCache {
   static const _prefix = 'lutsk_outages_v1_';
-  static const ttl = Duration(minutes: 45);
+  /// Align with menu-bar background resync interval.
+  static const ttl = Duration(minutes: 15);
 
   Future<CachedDay?> read(String day) async {
     final prefs = await SharedPreferences.getInstance();
