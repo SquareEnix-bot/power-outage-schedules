@@ -76,8 +76,10 @@ class NotificationService {
 
   Future<void> notifyScheduleUpdated({
     required String day,
-    required int rowCount,
-    required bool forceRefresh,
+    String? street,
+    String? house,
+    String? queue,
+    List<String> intervals = const [],
   }) async {
     if (!await ensurePermissions()) return;
     const details = NotificationDetails(
@@ -88,11 +90,19 @@ class NotificationService {
         presentList: true,
       ),
     );
-    final how = forceRefresh ? 'Оновлено вручну' : 'Оновлено з кешу/мережі';
+    final address = [
+      if (street != null && street.isNotEmpty) street,
+      if (house != null && house.isNotEmpty) 'буд. $house',
+    ].join(', ');
+    final intervalText =
+        intervals.isEmpty ? 'без вікон' : intervals.join(', ');
+    final queueText = (queue == null || queue.isEmpty) ? '—' : queue;
     await _plugin.show(
       id: _updateId,
-      title: 'Графік Луцьк · $day',
-      body: '$how · $rowCount записів',
+      title: 'Графік оновився · $day',
+      body: address.isEmpty
+          ? 'Нові дані Волиньобленерго'
+          : '$address · черга $queueText · $intervalText',
       notificationDetails: details,
     );
   }

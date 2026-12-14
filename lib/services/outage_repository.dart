@@ -57,16 +57,41 @@ class OutageRepository {
     String street,
     String house,
   ) {
+    final streetKey = street.trim().toLowerCase();
+    final houseKey = house.trim().toLowerCase();
     for (final r in rows) {
-      if (r.street != street) continue;
-      if (r.houses.contains(house)) return r;
+      if (r.street.trim().toLowerCase() != streetKey) continue;
+      if (r.houses.any((h) => h.trim().toLowerCase() == houseKey)) return r;
     }
-    // Fallback: some rows list ranges loosely; try substring match.
     for (final r in rows) {
-      if (r.street != street) continue;
-      if (r.houses.any((h) => h == house || h.contains(house))) return r;
+      if (r.street.trim().toLowerCase() != streetKey) continue;
+      if (r.houses.any((h) => h.trim().toLowerCase().contains(houseKey))) {
+        return r;
+      }
     }
     return null;
+  }
+
+  /// Canonical street name from dataset (case-insensitive), if present.
+  static String? resolveStreet(List<OutageRow> rows, String? street) {
+    if (street == null || street.trim().isEmpty) return null;
+    final key = street.trim().toLowerCase();
+    for (final s in uniqueStreets(rows)) {
+      if (s.toLowerCase() == key) return s;
+    }
+    for (final s in uniqueStreets(rows)) {
+      if (s.toLowerCase().contains(key) || key.contains(s.toLowerCase())) {
+        return s;
+      }
+    }
+    return street.trim();
+  }
+
+  /// Fingerprint of queue + intervals for one saved address.
+  static String addressFingerprint(OutageRow? row) {
+    if (row == null) return '';
+    final intervals = List<String>.from(row.intervals)..sort();
+    return '${row.queue}|${intervals.join(',')}';
   }
 
   void dispose() => _api.dispose();

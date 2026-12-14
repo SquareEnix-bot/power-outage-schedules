@@ -32,7 +32,11 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
+  /// Background poll aligned with cache TTL (~30–45 min).
+  static const _watchInterval = Duration(minutes: 30);
+
   bool _loading = true;
+  bool _refreshing = false;
   String? _error;
   List<OutageRow> _today = const [];
   List<OutageRow> _tomorrow = const [];
@@ -40,29 +44,40 @@ class _HomeScreenState extends State<HomeScreen> {
 
   String? _street;
   String? _house;
+  bool _editingAddress = true;
   final _streetController = TextEditingController();
-  Timer? _tick;
+  Timer? _statusTick;
+  Timer? _watchTick;
 
   @override
   void initState() {
     super.initState();
     _bootstrap();
-    _tick = Timer.periodic(const Duration(minutes: 1), (_) => _pushTrayStatus());
+    _statusTick =
+        Timer.periodic(const Duration(minutes: 1), (_) => _pushTrayStatus());
+    _watchTick = Timer.periodic(_watchInterval, (_) {
+      unawaited(_load(force: true, quiet: true, fromWatch: true));
+    });
   }
 
   Future<void> _bootstrap() async {
     final saved = await widget.prefs.loadAddress();
+    if (!mounted) return;
     if (saved.street != null) {
-      _street = saved.street;
-      _streetController.text = saved.street!;
-      _house = saved.house;
+      setState(() {
+        _street = saved.street;
+        _streetController.text = saved.street!;
+        _house = saved.house;
+        _editingAddress = saved.house == null || saved.house!.isEmpty;
+      });
     }
     await _load();
   }
 
   @override
   void dispose() {
-    _tick?.cancel();
+    _statusTick?.cancel();
+    _watchTick?.cancel();
     _streetController.dispose();
     super.dispose();
   }
@@ -70,16 +85,25 @@ class _HomeScreenState extends State<HomeScreen> {
   String _fmt(DateTime d) =>
       '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
-  Future<void> _load({bool force = false}) async {
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
+  Future<void> _load({
+    bool force = false,
+    bool quiet = false,
+    bool fromWatch = false,
+  }) async {
+    if (_refreshing) return;
+    _refreshing = true;
+    if (!quiet && mounted) {
+      setState(() {
+        _loading = true;
+        _error = null;
+      });
+    }
     try {
       final now = DateTime.now();
       final today = _fmt(now);
       final tomorrow = _fmt(now.add(const Duration(days: 1)));
-      final previousFingerprint = await widget.prefs.loadScheduleFingerprint();
+      final previousAddressFp = await widget.prefs.loadAddressFingerprint();
+
       final todayRows =
           await widget.repository.loadDay(today, forceRefresh: force);
       List<OutageRow> tomorrowRows = const [];
@@ -88,45 +112,65 @@ class _HomeScreenState extends State<HomeScreen> {
             await widget.repository.loadDay(tomorrow, forceRefresh: force);
       } catch (_) {}
       if (!mounted) return;
+
+      final resolvedStreet =
+          OutageRepository.resolveStreet(todayRows, _street) ?? _street;
+      final resolvedHouse = _house;
+
       setState(() {
         _today = todayRows;
         _tomorrow = tomorrowRows;
         _fetchedHint = DateTime.now();
         _loading = false;
+        _error = null;
+        if (resolvedStreet != null) {
+          _street = resolvedStreet;
+          if (_streetController.text.trim() != resolvedStreet) {
+            _streetController.text = resolvedStreet;
+          }
+        }
+        _house = resolvedHouse;
       });
+
       await _persistAddress();
       _pushTrayStatus();
       await widget.notifications.rescheduleOutageReminders(_match);
 
-      final nextFingerprint = _fingerprint(todayRows);
-      final changed =
-          previousFingerprint != null && previousFingerprint != nextFingerprint;
-      if (todayRows.isNotEmpty && (force || changed)) {
+      final match = _match;
+      final nextAddressFp = OutageRepository.addressFingerprint(match);
+      final addressChanged = previousAddressFp != null &&
+          previousAddressFp.isNotEmpty &&
+          nextAddressFp.isNotEmpty &&
+          previousAddressFp != nextAddressFp;
+
+      // Notify only when the saved address queue/intervals actually change.
+      if (addressChanged && match != null) {
         await widget.notifications.notifyScheduleUpdated(
           day: today,
-          rowCount: todayRows.length,
-          forceRefresh: force,
+          street: match.street,
+          house: _house,
+          queue: match.queue,
+          intervals: match.intervals,
         );
       }
-      if (todayRows.isNotEmpty) {
-        await widget.prefs.saveScheduleFingerprint(nextFingerprint);
+
+      if (_street != null && _house != null) {
+        await widget.prefs.saveAddressFingerprint(nextAddressFp);
       }
     } catch (e) {
       if (!mounted) return;
-      setState(() {
-        _loading = false;
-        _error = e.toString();
-      });
-      await widget.statusBar.setPowerStatus(PowerTrayStatus.unknown);
+      if (!quiet) {
+        setState(() {
+          _loading = false;
+          _error = e.toString();
+        });
+      }
+      if (!fromWatch) {
+        await widget.statusBar.setPowerStatus(PowerTrayStatus.unknown);
+      }
+    } finally {
+      _refreshing = false;
     }
-  }
-
-  String _fingerprint(List<OutageRow> rows) {
-    if (rows.isEmpty) return '';
-    final sample = rows.take(40).map((r) {
-      return '${r.street}|${r.queue}|${r.intervals.join(',')}|${r.houses.join(',')}';
-    });
-    return '${rows.length}:${sample.join(';')}';
   }
 
   Future<void> _persistAddress() async {
@@ -289,6 +333,37 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _selectors(ColorScheme scheme) {
+    final addressLocked =
+        !_editingAddress && _street != null && _house != null && _house!.isNotEmpty;
+
+    if (addressLocked) {
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Expanded(
+            child: Text(
+              '$_street, $_house',
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
+                color: scheme.onSurface,
+              ),
+            ),
+          ),
+          TextButton(
+            style: TextButton.styleFrom(
+              visualDensity: VisualDensity.compact,
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+            ),
+            onPressed: () {
+              setState(() => _editingAddress = true);
+            },
+            child: const Text('Змінити адресу', style: TextStyle(fontSize: 12)),
+          ),
+        ],
+      );
+    }
+
     final showList = _street == null ||
         _streetController.text.trim().toLowerCase() !=
             (_street?.toLowerCase() ?? '');
@@ -322,9 +397,13 @@ class _HomeScreenState extends State<HomeScreen> {
                         _streetController.clear();
                         _street = null;
                         _house = null;
+                        _editingAddress = true;
                       });
                       await _persistAddress();
+                      await widget.prefs.saveAddressFingerprint(null);
                       _pushTrayStatus();
+                      await widget.notifications
+                          .rescheduleOutageReminders(null);
                     },
                   ),
           ),
@@ -350,9 +429,13 @@ class _HomeScreenState extends State<HomeScreen> {
                       _street = s;
                       _streetController.text = s;
                       _house = null;
+                      _editingAddress = true;
                     });
                     await _persistAddress();
+                    await widget.prefs.saveAddressFingerprint(null);
                     _pushTrayStatus();
+                    await widget.notifications
+                        .rescheduleOutageReminders(null);
                   },
                   child: Padding(
                     padding:
@@ -383,7 +466,8 @@ class _HomeScreenState extends State<HomeScreen> {
               isDense: true,
               contentPadding:
                   const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+              border:
+                  OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
             ),
             hint: const Text('Номер', style: TextStyle(fontSize: 13)),
             items: _houses
@@ -395,10 +479,17 @@ class _HomeScreenState extends State<HomeScreen> {
                 )
                 .toList(),
             onChanged: (v) async {
-              setState(() => _house = v);
+              setState(() {
+                _house = v;
+                if (v != null && v.isNotEmpty) {
+                  _editingAddress = false;
+                }
+              });
               await _persistAddress();
               _pushTrayStatus();
               await widget.notifications.rescheduleOutageReminders(_match);
+              final fp = OutageRepository.addressFingerprint(_match);
+              await widget.prefs.saveAddressFingerprint(fp);
             },
           ),
         ],
@@ -432,16 +523,12 @@ class _HomeScreenState extends State<HomeScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            '${row.street}, $_house',
-            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
-          ),
-          const SizedBox(height: 2),
-          Text(
             'Черга ${row.queue.isEmpty ? '—' : row.queue}'
             '${row.district.isEmpty ? '' : ' · ${row.district}'}',
             style: TextStyle(
-              fontSize: 11.5,
-              color: scheme.onSurface.withValues(alpha: 0.65),
+              fontSize: 12.5,
+              fontWeight: FontWeight.w600,
+              color: scheme.onSurface,
             ),
           ),
           const SizedBox(height: 6),
@@ -480,7 +567,8 @@ class _HomeScreenState extends State<HomeScreen> {
           const SizedBox(height: 8),
           Text(
             'Кеш ${_fetchedHint.hour.toString().padLeft(2, '0')}:'
-            '${_fetchedHint.minute.toString().padLeft(2, '0')} · TTL ~45 хв',
+            '${_fetchedHint.minute.toString().padLeft(2, '0')}'
+            ' · автооновлення ~30 хв',
             style: TextStyle(
               fontSize: 10,
               color: scheme.onSurface.withValues(alpha: 0.45),

@@ -14,6 +14,9 @@ class DayTimeline extends StatelessWidget {
   final double height;
   final bool showNowMarker;
 
+  static const _labelWidth = 34.0;
+  static const _minGapPx = 38.0;
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
@@ -26,17 +29,23 @@ class DayTimeline extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SizedBox(
-          height: height + 18,
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              return Stack(
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final width = constraints.maxWidth;
+            final placements = _placements(outages, width);
+            final needsBelow = placements.any((p) => !p.above);
+            final topPad = 14.0;
+            final bottomPad = needsBelow ? 14.0 : 0.0;
+
+            return SizedBox(
+              height: topPad + height + bottomPad,
+              child: Stack(
                 clipBehavior: Clip.none,
                 children: [
                   Positioned(
                     left: 0,
                     right: 0,
-                    top: 14,
+                    top: topPad,
                     height: height,
                     child: CustomPaint(
                       painter: _TimelinePainter(
@@ -52,11 +61,26 @@ class DayTimeline extends StatelessWidget {
                       ),
                     ),
                   ),
-                  ..._edgeLabels(outages, constraints.maxWidth, muted),
+                  for (final p in placements)
+                    Positioned(
+                      left: p.left,
+                      top: p.above ? 0 : topPad + height + 1,
+                      width: _labelWidth,
+                      child: Text(
+                        p.text,
+                        textAlign: p.above ? TextAlign.left : TextAlign.right,
+                        style: TextStyle(
+                          fontSize: 9,
+                          fontWeight: FontWeight.w700,
+                          color: p.color,
+                          height: 1,
+                        ),
+                      ),
+                    ),
                 ],
-              );
-            },
-          ),
+              ),
+            );
+          },
         ),
         const SizedBox(height: 4),
         Row(
@@ -113,33 +137,54 @@ class DayTimeline extends StatelessWidget {
     );
   }
 
-  List<Widget> _edgeLabels(
-    List<TimeInterval> outages,
-    double width,
-    Color muted,
-  ) {
-    final widgets = <Widget>[];
+  /// Place start above; if end would collide, put end below the bar.
+  /// Extremely tight windows collapse to a single "start→end" label above.
+  List<_LabelPlacement> _placements(List<TimeInterval> outages, double width) {
+    final day = 24 * 60;
+    final out = <_LabelPlacement>[];
     for (final o in outages) {
-      widgets.add(
-        _MarkerLabel(
-          minutes: o.startMinutes,
-          width: width,
-          text: _fmt(o.startMinutes),
+      final startX = (o.startMinutes / day) * width;
+      final endX = (o.endMinutes / day) * width;
+      final span = endX - startX;
+      final startText = _fmt(o.startMinutes);
+      final endText = _fmt(o.endMinutes);
+
+      if (span < _minGapPx * 0.55) {
+        final combined = '$startText→$endText';
+        final left = (startX).clamp(0.0, (width - 72).clamp(0.0, width));
+        out.add(
+          _LabelPlacement(
+            left: left,
+            text: combined,
+            color: const Color(0xFFD64545),
+            above: true,
+          ),
+        );
+        continue;
+      }
+
+      final startLeft = (startX - 2).clamp(0.0, width - _labelWidth);
+      out.add(
+        _LabelPlacement(
+          left: startLeft,
+          text: startText,
           color: const Color(0xFFD64545),
-          alignStart: true,
+          above: true,
         ),
       );
-      widgets.add(
-        _MarkerLabel(
-          minutes: o.endMinutes,
-          width: width,
-          text: _fmt(o.endMinutes),
+
+      final endLeft = (endX - _labelWidth + 2).clamp(0.0, width - _labelWidth);
+      final overlaps = (endLeft - startLeft).abs() < _minGapPx;
+      out.add(
+        _LabelPlacement(
+          left: endLeft,
+          text: endText,
           color: const Color(0xFF2F9E64),
-          alignStart: false,
+          above: !overlaps,
         ),
       );
     }
-    return widgets;
+    return out;
   }
 
   static String _fmt(int minutes) {
@@ -149,39 +194,18 @@ class DayTimeline extends StatelessWidget {
   }
 }
 
-class _MarkerLabel extends StatelessWidget {
-  const _MarkerLabel({
-    required this.minutes,
-    required this.width,
+class _LabelPlacement {
+  const _LabelPlacement({
+    required this.left,
     required this.text,
     required this.color,
-    required this.alignStart,
+    required this.above,
   });
 
-  final int minutes;
-  final double width;
+  final double left;
   final String text;
   final Color color;
-  final bool alignStart;
-
-  @override
-  Widget build(BuildContext context) {
-    final x = (minutes / (24 * 60)) * width;
-    return Positioned(
-      left: alignStart ? (x - 2).clamp(0, width - 36) : null,
-      right: alignStart ? null : (width - x - 2).clamp(0, width - 36),
-      top: 0,
-      child: Text(
-        text,
-        style: TextStyle(
-          fontSize: 9,
-          fontWeight: FontWeight.w700,
-          color: color,
-          height: 1,
-        ),
-      ),
-    );
-  }
+  final bool above;
 }
 
 class _LegendDot extends StatelessWidget {
@@ -192,7 +216,8 @@ class _LegendDot extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final muted = Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.7);
+    final muted =
+        Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.7);
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -248,7 +273,6 @@ class _TimelinePainter extends CustomPainter {
         Paint()..color = outageColor,
       );
 
-      // Tick marks at outage edges.
       final tick = Paint()
         ..color = Colors.white.withValues(alpha: 0.9)
         ..strokeWidth = 1.5;

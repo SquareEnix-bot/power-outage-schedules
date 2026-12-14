@@ -30,5 +30,12 @@ void main() {
       OutageRepository.matchBuilding(rows, 'вул. А', '2')?.queue,
       '1.1',
     );
+    expect(
+      OutageRepository.addressFingerprint(
+        OutageRepository.matchBuilding(rows, 'вул. А', '2'),
+      ),
+      '1.1|10:00 - 12:00',
+    );
+    expect(OutageRepository.resolveStreet(rows, 'ВУЛ. а'), 'вул. А');
   });
 }
