@@ -120,8 +120,7 @@ class OutageApi {
       return _fetchHtmlViaHttpClient(day: day, street: street);
     } on PlatformException catch (e) {
       final code = e.code;
-      final msg = (e.message ?? '').toLowerCase();
-      if (code == 'blocked' || msg.contains('cloudflare')) {
+      if (code == 'blocked') {
         throw OutageFetchException.blocked;
       }
       if (code == 'timeout' || code == 'nav' || code == 'network') {

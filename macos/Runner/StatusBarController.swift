@@ -72,14 +72,21 @@ final class StatusBarController {
     button.image?.isTemplate = false
   }
 
-  @objc private func togglePopover(_ sender: AnyObject?) {
+  func showPopover() {
     guard let button = statusItem.button else { return }
-    if popover.isShown {
-      popover.performClose(sender)
-    } else {
+    if !popover.isShown {
       popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
       popover.contentViewController?.view.window?.makeKey()
       NSApp.activate(ignoringOtherApps: true)
+    }
+  }
+
+  @objc private func togglePopover(_ sender: AnyObject?) {
+    guard statusItem.button != nil else { return }
+    if popover.isShown {
+      popover.performClose(sender)
+    } else {
+      showPopover()
     }
   }
 

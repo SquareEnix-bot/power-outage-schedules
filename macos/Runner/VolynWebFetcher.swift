@@ -3,7 +3,8 @@ import FlutterMacOS
 import WebKit
 
 /// Hidden WKWebView fetch that can pass Cloudflare’s JS challenge, then POST the schedule form.
-final class VolynWebFetcher: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
+/// Implementation mirrors the verified standalone smoke harness.
+final class VolynWebFetcher: NSObject, WKNavigationDelegate {
   static let channelName = "ua.energy.volyn.lutsk_outages/web_fetch"
 
   private static let formURL =
@@ -15,18 +16,11 @@ final class VolynWebFetcher: NSObject, WKNavigationDelegate, WKScriptMessageHand
   private var webView: WKWebView?
   private var hostWindow: NSWindow?
   private var pendingResult: FlutterResult?
-  private var pollTimer: Timer?
-  private var overallTimer: Timer?
-  private var phase: Phase = .idle
   private var day = ""
   private var city = "Луцьк"
   private var street = ""
-
-  private enum Phase {
-    case idle
-    case warming
-    case posting
-  }
+  private var finished = false
+  private var polling = false
 
   func register(messenger: FlutterBinaryMessenger) {
     let channel = FlutterMethodChannel(name: Self.channelName, binaryMessenger: messenger)
@@ -37,6 +31,8 @@ final class VolynWebFetcher: NSObject, WKNavigationDelegate, WKScriptMessageHand
         return
       }
       switch call.method {
+      case "ping":
+        result("pong")
       case "fetchSchedule":
         let args = call.arguments as? [String: Any] ?? [:]
         let day = (args["day"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
@@ -67,13 +63,7 @@ final class VolynWebFetcher: NSObject, WKNavigationDelegate, WKScriptMessageHand
     result: @escaping FlutterResult
   ) {
     if pendingResult != nil {
-      result(
-        FlutterError(
-          code: "busy",
-          message: "Інший запит уже виконується",
-          details: nil
-        )
-      )
+      result(FlutterError(code: "busy", message: "Інший запит уже виконується", details: nil))
       return
     }
 
@@ -81,45 +71,16 @@ final class VolynWebFetcher: NSObject, WKNavigationDelegate, WKScriptMessageHand
     self.city = city
     self.street = street
     pendingResult = result
-    phase = .warming
-    prepareWebView()
+    finished = false
+    polling = false
+    NSLog("VolynWebFetcher startFetch day=%@ city=%@", day, city)
 
-    guard let webView else {
-      finishError(code: "webview", message: "Не вдалося створити WebView")
-      return
-    }
+    tearDownWebView()
 
-    let request = URLRequest(
-      url: URL(string: Self.formURL)!,
-      cachePolicy: .reloadIgnoringLocalCacheData,
-      timeoutInterval: 60
-    )
-    webView.load(request)
-
-    overallTimer?.invalidate()
-    overallTimer = Timer.scheduledTimer(withTimeInterval: 75, repeats: false) { [weak self] _ in
-      self?.finishError(
-        code: "timeout",
-        message: "Таймаут очікування відповіді Волиньобленерго (Cloudflare)."
-      )
-    }
-  }
-
-  private func prepareWebView() {
-    tearDownWebView(keepResult: true)
-
-    let config = WKWebViewConfiguration()
-    config.websiteDataStore = .default()
-    config.preferences.javaScriptCanOpenWindowsAutomatically = false
-    let ucc = config.userContentController
-    ucc.removeScriptMessageHandler(forName: "volynBridge")
-    ucc.add(self, name: "volynBridge")
-
-    let wv = WKWebView(frame: NSRect(x: 0, y: 0, width: 1024, height: 768), configuration: config)
+    let wv = WKWebView(frame: NSRect(x: 0, y: 0, width: 1024, height: 768))
     wv.navigationDelegate = self
-    wv.setValue(false, forKey: "drawsBackground")
+    webView = wv
 
-    // Off-screen but still in a window so WebKit runs JS / CF challenge.
     let win = NSWindow(
       contentRect: NSRect(x: -12000, y: -12000, width: 1024, height: 768),
       styleMask: [.borderless],
@@ -128,26 +89,35 @@ final class VolynWebFetcher: NSObject, WKNavigationDelegate, WKScriptMessageHand
     )
     win.isReleasedWhenClosed = false
     win.alphaValue = 0.01
-    win.collectionBehavior = [.transient, .ignoresCycle, .stationary]
     win.contentView = wv
     win.orderFrontRegardless()
-
-    webView = wv
     hostWindow = win
-  }
 
-  // MARK: - WKNavigationDelegate
+    wv.load(
+      URLRequest(
+        url: URL(string: Self.formURL)!,
+        cachePolicy: .reloadIgnoringLocalCacheData,
+        timeoutInterval: 60
+      )
+    )
+
+    // Backup if didFinish is delayed/missing under Flutter's run loop.
+    DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
+      self?.startPolling()
+    }
+
+    DispatchQueue.main.asyncAfter(deadline: .now() + 90) { [weak self] in
+      guard let self, !self.finished else { return }
+      self.finishError(code: "timeout", message: "Сайт відповідає занадто довго.")
+    }
+  }
 
   func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-    guard phase == .warming else { return }
-    beginPollingForClearance()
+    NSLog("VolynWebFetcher didFinish")
+    startPolling()
   }
 
-  func webView(
-    _ webView: WKWebView,
-    didFail navigation: WKNavigation!,
-    withError error: Error
-  ) {
+  func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
     finishError(code: "nav", message: error.localizedDescription)
   }
 
@@ -159,64 +129,51 @@ final class VolynWebFetcher: NSObject, WKNavigationDelegate, WKScriptMessageHand
     finishError(code: "nav", message: error.localizedDescription)
   }
 
-  // MARK: - Challenge poll → POST
-
-  private func beginPollingForClearance() {
-    pollTimer?.invalidate()
-    pollTimer = Timer.scheduledTimer(withTimeInterval: 0.6, repeats: true) { [weak self] _ in
-      self?.checkClearedAndPost()
-    }
-    checkClearedAndPost()
+  private func startPolling() {
+    guard !polling, !finished else { return }
+    polling = true
+    poll()
   }
 
-  private func checkClearedAndPost() {
-    guard phase == .warming, let webView else { return }
+  private func poll() {
+    guard !finished, let webView else { return }
     let js = """
     (function() {
       var t = (document.title || '').toLowerCase();
       var html = document.documentElement ? document.documentElement.outerHTML : '';
       var lower = html.toLowerCase();
       var challenged = t.indexOf('just a moment') >= 0
-        || lower.indexOf('challenges.cloudflare.com') >= 0
-        || lower.indexOf('cf-mitigated') >= 0
-        || lower.indexOf('enable javascript and cookies') >= 0;
+        || lower.indexOf('challenges.cloudflare.com') >= 0;
       var ready = !challenged && (
-        lower.indexOf('formgpvdate') >= 0
-        || lower.indexOf('hrafik') >= 0
-        || lower.indexOf('волинь') >= 0
-        || lower.indexOf('відключ') >= 0
+        lower.indexOf('formgpvdate') >= 0 || lower.indexOf('волинь') >= 0
       );
       return ready ? 'ready' : (challenged ? 'challenge' : 'wait');
     })();
     """
     webView.evaluateJavaScript(js) { [weak self] value, error in
-      guard let self else { return }
+      guard let self, !self.finished else { return }
       if let error {
-        // Keep polling briefly — CF may still be injecting scripts.
-        NSLog("VolynWebFetcher poll error: \(error.localizedDescription)")
+        NSLog("VolynWebFetcher poll js error: %@", error.localizedDescription)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { self.poll() }
         return
       }
       let state = value as? String ?? "wait"
+      NSLog("VolynWebFetcher poll state=%@", state)
       if state == "ready" {
-        self.pollTimer?.invalidate()
-        self.pollTimer = nil
-        self.postSchedule()
+        self.post()
+      } else {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { self.poll() }
       }
     }
   }
 
-  private func postSchedule() {
-    guard phase == .warming, let webView else { return }
-    phase = .posting
-
-    // Escape for JS string literals.
+  private func post() {
+    guard !finished, let webView else { return }
     let dayJS = Self.jsString(day)
     let cityJS = Self.jsString(city)
     let streetJS = Self.jsString(street)
     let postURLJS = Self.jsString(Self.postURL)
-
-    // callAsyncJavaScript expects an async function *body* (not an IIFE).
-    let asyncBody = """
+    let body = """
       const params = new URLSearchParams();
       params.set('formGpvDate', \(dayJS));
       params.set('formCity', \(cityJS));
@@ -236,84 +193,31 @@ final class VolynWebFetcher: NSObject, WKNavigationDelegate, WKScriptMessageHand
       const text = await resp.text();
       return JSON.stringify({ status: resp.status, body: text });
     """
-
-    if #available(macOS 11.0, *) {
-      webView.callAsyncJavaScript(
-        asyncBody,
-        arguments: [:],
-        in: nil,
-        in: .page
-      ) { [weak self] result in
-        self?.handlePostJSResult(result)
+    NSLog("VolynWebFetcher posting")
+    webView.callAsyncJavaScript(body, arguments: [:], in: nil, in: .page) { [weak self] result in
+      guard let self else { return }
+      switch result {
+      case .failure(let error):
+        self.finishError(code: "post", message: error.localizedDescription)
+      case .success(let value):
+        self.consumePostPayload(value)
       }
-    } else {
-      // Fallback: bridge via message handler.
-      let bridgeJS = """
-      (async function() {
-        try {
-          const params = new URLSearchParams();
-          params.set('formGpvDate', \(dayJS));
-          params.set('formCity', \(cityJS));
-          params.set('formStreet', \(streetJS));
-          params.set('searchForm', 'searchFromForm');
-          const resp = await fetch(\(postURLJS), {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/x-www-form-urlencoded',
-              'Accept': 'text/html',
-              'Accept-Language': 'uk-UA,uk;q=0.9'
-            },
-            body: params.toString(),
-            credentials: 'same-origin',
-            redirect: 'follow'
-          });
-          const text = await resp.text();
-          webkit.messageHandlers.volynBridge.postMessage(
-            JSON.stringify({ status: resp.status, body: text })
-          );
-        } catch (e) {
-          webkit.messageHandlers.volynBridge.postMessage(
-            JSON.stringify({ error: String(e) })
-          );
-        }
-      })();
-      """
-      webView.evaluateJavaScript(bridgeJS, completionHandler: nil)
     }
-  }
-
-  private func handlePostJSResult(_ result: Result<Any, Error>) {
-    switch result {
-    case .failure(let error):
-      finishError(code: "post", message: error.localizedDescription)
-    case .success(let value):
-      consumePostPayload(value)
-    }
-  }
-
-  func userContentController(
-    _ userContentController: WKUserContentController,
-    didReceive message: WKScriptMessage
-  ) {
-    guard message.name == "volynBridge" else { return }
-    consumePostPayload(message.body)
   }
 
   private func consumePostPayload(_ value: Any?) {
-    var jsonText: String?
+    let jsonText: String?
     if let s = value as? String {
       jsonText = s
     } else if let s = value as? NSString {
       jsonText = s as String
+    } else {
+      jsonText = nil
     }
-    guard let jsonText, let data = jsonText.data(using: .utf8) else {
-      finishError(code: "post", message: "Порожня відповідь від WebView")
-      return
-    }
-    guard
+    guard let jsonText, let data = jsonText.data(using: .utf8),
       let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
     else {
-      finishError(code: "post", message: "Не вдалося розібрати відповідь WebView")
+      finishError(code: "post", message: "Не вдалося розібрати відповідь")
       return
     }
     if let err = obj["error"] as? String {
@@ -323,49 +227,43 @@ final class VolynWebFetcher: NSObject, WKNavigationDelegate, WKScriptMessageHand
     let status = obj["status"] as? Int ?? 0
     let body = obj["body"] as? String ?? ""
     if status == 403 || Self.looksLikeChallenge(body) {
-      finishError(
-        code: "blocked",
-        message: "Cloudflare досі блокує запит (HTTP \(status))."
-      )
+      finishError(code: "blocked", message: "Сайт тимчасово недоступний")
       return
     }
     if status < 200 || status >= 300 {
-      finishError(code: "http", message: "HTTP \(status) від Волиньобленерго")
+      finishError(code: "http", message: "Не вдалося завантажити графік")
       return
     }
     if body.isEmpty {
-      finishError(code: "empty", message: "Порожній HTML графіка")
+      finishError(code: "empty", message: "Порожня відповідь")
       return
     }
     finishSuccess(body)
   }
 
-  // MARK: - Finish / cleanup
-
   private func finishSuccess(_ html: String) {
+    guard !finished else { return }
+    finished = true
+    NSLog("VolynWebFetcher success htmlLen=%ld", html.count)
     let result = pendingResult
     pendingResult = nil
-    tearDownWebView(keepResult: false)
-    result?(html)
+    tearDownWebView()
+    DispatchQueue.main.async { result?(html) }
   }
 
   private func finishError(code: String, message: String) {
+    guard !finished else { return }
+    finished = true
+    NSLog("VolynWebFetcher error code=%@ message=%@", code, message)
     let result = pendingResult
     pendingResult = nil
-    tearDownWebView(keepResult: false)
-    result?(FlutterError(code: code, message: message, details: nil))
+    tearDownWebView()
+    DispatchQueue.main.async {
+      result?(FlutterError(code: code, message: message, details: nil))
+    }
   }
 
-  private func tearDownWebView(keepResult: Bool) {
-    pollTimer?.invalidate()
-    pollTimer = nil
-    overallTimer?.invalidate()
-    overallTimer = nil
-    phase = .idle
-
-    if let ucc = webView?.configuration.userContentController {
-      ucc.removeScriptMessageHandler(forName: "volynBridge")
-    }
+  private func tearDownWebView() {
     webView?.stopLoading()
     webView?.navigationDelegate = nil
     webView = nil
@@ -373,9 +271,6 @@ final class VolynWebFetcher: NSObject, WKNavigationDelegate, WKScriptMessageHand
     hostWindow?.contentView = nil
     hostWindow?.close()
     hostWindow = nil
-    if !keepResult {
-      // pendingResult already cleared by finish*
-    }
   }
 
   private static func jsString(_ value: String) -> String {

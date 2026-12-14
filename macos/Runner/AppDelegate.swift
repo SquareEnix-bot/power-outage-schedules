@@ -23,31 +23,33 @@ class AppDelegate: FlutterAppDelegate {
   }
 
   override func applicationDidFinishLaunching(_ aNotification: Notification) {
-    let flutterEngine = FlutterEngine(name: "lutsk_outages", project: nil)
-    flutterEngine.run(withEntrypoint: nil)
+    // Use the single FlutterViewController created by MainFlutterWindow so
+    // Dart MethodChannels and native handlers share the same engine/messenger.
+    // (A second FlutterEngine caused MissingPluginException on web_fetch.)
+    guard
+      let window = mainFlutterWindow,
+      let flutterViewController = window.contentViewController as? FlutterViewController
+    else {
+      NSLog("lutsk_outages: missing MainFlutterWindow FlutterViewController")
+      super.applicationDidFinishLaunching(aNotification)
+      return
+    }
 
-    let flutterViewController = FlutterViewController(
-      engine: flutterEngine,
-      nibName: nil,
-      bundle: nil
-    )
-    RegisterGeneratedPlugins(registry: flutterEngine)
+    let messenger = flutterViewController.engine.binaryMessenger
 
     let content = PopoverContentController(flutterViewController: flutterViewController)
     popover.contentSize = NSSize(width: 340, height: 500)
     popover.contentViewController = content
 
-    statusBar = StatusBarController(
-      popover: popover,
-      messenger: flutterEngine.binaryMessenger
-    )
-    webFetcher.register(messenger: flutterEngine.binaryMessenger)
+    // Register before the Flutter UI starts fetching in HomeScreen.initState.
+    webFetcher.register(messenger: messenger)
 
-    // Hide the default Flutter window — UI lives in the status-item popover.
-    if let window = mainFlutterWindow {
-      window.orderOut(nil)
-      window.close()
-    }
+    statusBar = StatusBarController(popover: popover, messenger: messenger)
+
+    // Detach from the default window — UI lives in the status-item popover.
+    window.contentViewController = nil
+    window.orderOut(nil)
+    window.close()
 
     super.applicationDidFinishLaunching(aNotification)
   }
