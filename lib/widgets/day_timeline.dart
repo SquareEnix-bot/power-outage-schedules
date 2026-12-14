@@ -14,8 +14,7 @@ class DayTimeline extends StatelessWidget {
   final double height;
   final bool showNowMarker;
 
-  static const _labelWidth = 34.0;
-  static const _minGapPx = 38.0;
+  static const _labelWidth = 36.0;
 
   @override
   Widget build(BuildContext context) {
@@ -33,12 +32,10 @@ class DayTimeline extends StatelessWidget {
           builder: (context, constraints) {
             final width = constraints.maxWidth;
             final placements = _placements(outages, width);
-            final needsBelow = placements.any((p) => !p.above);
-            final topPad = 12.0;
-            final bottomPad = needsBelow ? 12.0 : 0.0;
+            const topPad = 16.0;
 
             return SizedBox(
-              height: topPad + height + bottomPad,
+              height: topPad + height,
               child: Stack(
                 clipBehavior: Clip.none,
                 children: [
@@ -53,6 +50,7 @@ class DayTimeline extends StatelessWidget {
                         powerColor: const Color(0xFF2F9E64),
                         outageColor: const Color(0xFFD64545),
                         borderColor: scheme.onSurface.withValues(alpha: 0.28),
+                        edgeColor: const Color(0xFFF5F7FA).withValues(alpha: 0.85),
                         nowMinutes: showNowMarker
                             ? DateTime.now().hour * 60 + DateTime.now().minute
                             : null,
@@ -62,16 +60,31 @@ class DayTimeline extends StatelessWidget {
                   for (final p in placements)
                     Positioned(
                       left: p.left,
-                      top: p.above ? 0 : topPad + height + 1,
+                      top: 0,
                       width: _labelWidth,
-                      child: Text(
-                        p.text,
-                        textAlign: p.above ? TextAlign.left : TextAlign.right,
-                        style: TextStyle(
-                          fontSize: 9,
-                          fontWeight: FontWeight.w700,
-                          color: p.color,
-                          height: 1,
+                      child: Center(
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 3,
+                            vertical: 1,
+                          ),
+                          decoration: BoxDecoration(
+                            color: scheme.surface.withValues(alpha: 0.92),
+                            borderRadius: BorderRadius.circular(3),
+                            border: Border.all(
+                              color: p.color.withValues(alpha: 0.55),
+                            ),
+                          ),
+                          child: Text(
+                            p.text,
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 8.5,
+                              fontWeight: FontWeight.w700,
+                              color: p.color,
+                              height: 1.1,
+                            ),
+                          ),
                         ),
                       ),
                     ),
@@ -135,50 +148,28 @@ class DayTimeline extends StatelessWidget {
     );
   }
 
-  /// Place start above; if end would collide, put end below the bar.
-  /// Extremely tight windows collapse to a single "start→end" label above.
+  /// Start/end labels only above the bar, centered on each outage edge.
   List<_LabelPlacement> _placements(List<TimeInterval> outages, double width) {
     final day = 24 * 60;
     final out = <_LabelPlacement>[];
     for (final o in outages) {
       final startX = (o.startMinutes / day) * width;
       final endX = (o.endMinutes / day) * width;
-      final span = endX - startX;
       final startText = _fmt(o.startMinutes);
       final endText = _fmt(o.endMinutes);
 
-      if (span < _minGapPx * 0.55) {
-        final combined = '$startText→$endText';
-        final left = (startX).clamp(0.0, (width - 72).clamp(0.0, width));
-        out.add(
-          _LabelPlacement(
-            left: left,
-            text: combined,
-            color: const Color(0xFFD64545),
-            above: true,
-          ),
-        );
-        continue;
-      }
-
-      final startLeft = (startX - 2).clamp(0.0, width - _labelWidth);
       out.add(
         _LabelPlacement(
-          left: startLeft,
+          left: (startX - _labelWidth / 2).clamp(0.0, width - _labelWidth),
           text: startText,
           color: const Color(0xFFD64545),
-          above: true,
         ),
       );
-
-      final endLeft = (endX - _labelWidth + 2).clamp(0.0, width - _labelWidth);
-      final overlaps = (endLeft - startLeft).abs() < _minGapPx;
       out.add(
         _LabelPlacement(
-          left: endLeft,
+          left: (endX - _labelWidth / 2).clamp(0.0, width - _labelWidth),
           text: endText,
-          color: const Color(0xFF2F9E64),
-          above: !overlaps,
+          color: const Color(0xFFD64545),
         ),
       );
     }
@@ -197,13 +188,11 @@ class _LabelPlacement {
     required this.left,
     required this.text,
     required this.color,
-    required this.above,
   });
 
   final double left;
   final String text;
   final Color color;
-  final bool above;
 }
 
 class _LegendDot extends StatelessWidget {
@@ -240,6 +229,7 @@ class _TimelinePainter extends CustomPainter {
     required this.powerColor,
     required this.outageColor,
     required this.borderColor,
+    required this.edgeColor,
     required this.nowMinutes,
   });
 
@@ -247,6 +237,7 @@ class _TimelinePainter extends CustomPainter {
   final Color powerColor;
   final Color outageColor;
   final Color borderColor;
+  final Color edgeColor;
   final int? nowMinutes;
 
   static const dayMinutes = 24 * 60;
@@ -269,6 +260,18 @@ class _TimelinePainter extends CustomPainter {
         Paint()..color = outageColor,
       );
     }
+
+    // Light white edge ticks on both sides of each outage sector.
+    final edge = Paint()
+      ..color = edgeColor
+      ..strokeWidth = 1.25
+      ..strokeCap = StrokeCap.round;
+    for (final o in outages) {
+      final left = (o.startMinutes / dayMinutes) * size.width;
+      final right = (o.endMinutes / dayMinutes) * size.width;
+      canvas.drawLine(Offset(left, 0), Offset(left, size.height), edge);
+      canvas.drawLine(Offset(right, 0), Offset(right, size.height), edge);
+    }
     canvas.restore();
 
     canvas.drawRRect(
@@ -289,7 +292,6 @@ class _TimelinePainter extends CustomPainter {
         ..strokeCap = StrokeCap.round;
       canvas.drawLine(Offset(x, 0), Offset(x, size.height), line);
       canvas.drawCircle(Offset(x, -1.5), 2.4, Paint()..color = marker);
-      // Soft outline so it stays readable on green or red segments.
       canvas.drawCircle(
         Offset(x, -1.5),
         2.4,
@@ -306,6 +308,7 @@ class _TimelinePainter extends CustomPainter {
     return oldDelegate.outages != outages ||
         oldDelegate.nowMinutes != nowMinutes ||
         oldDelegate.powerColor != powerColor ||
-        oldDelegate.outageColor != outageColor;
+        oldDelegate.outageColor != outageColor ||
+        oldDelegate.edgeColor != edgeColor;
   }
 }
