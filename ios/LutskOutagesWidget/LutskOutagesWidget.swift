@@ -34,14 +34,14 @@ struct LutskOutagesWidget: Widget {
         }
     }
     .configurationDisplayName("Луцьк — відключення")
-    .description("Статус світла, countdown і таймлайн. Додайте на Today View (свайп вліво).")
-    .supportedFamilies([.systemSmall, .systemMedium])
+    .description("Статус світла, countdown і таймлайн (середній віджет). Today View — свайп вліво.")
+    // Medium only — square/small family was confusing vs desktop-like schedule layout.
+    .supportedFamilies([.systemMedium])
     .contentMarginsDisabled()
   }
 }
 
 struct LutskWidgetView: View {
-  @Environment(\.widgetFamily) private var family
   var entry: LutskEntry
 
   private var snap: WidgetSnapshot { entry.snapshot }
@@ -108,7 +108,7 @@ struct LutskWidgetView: View {
     HStack(spacing: 6) {
       ForEach(Array(chipLabels.enumerated()), id: \.offset) { _, label in
         Text(label)
-          .font(.system(size: family == .systemSmall ? 10 : 11, weight: .semibold))
+          .font(.system(size: 11, weight: .semibold))
           .foregroundStyle(Color(red: 0.84, green: 0.27, blue: 0.27))
           .lineLimit(1)
           .fixedSize(horizontal: true, vertical: false)
@@ -186,8 +186,6 @@ extension WidgetSnapshot {
 #if DEBUG
 struct LutskOutagesWidget_Previews: PreviewProvider {
   static var previews: some View {
-    LutskWidgetView(entry: LutskEntry(date: Date(), snapshot: .preview))
-      .previewContext(WidgetPreviewContext(family: .systemSmall))
     LutskWidgetView(entry: LutskEntry(date: Date(), snapshot: .preview))
       .previewContext(WidgetPreviewContext(family: .systemMedium))
   }
