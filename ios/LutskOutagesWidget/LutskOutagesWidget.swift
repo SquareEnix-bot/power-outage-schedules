@@ -13,7 +13,6 @@ struct LutskOutagesProvider: TimelineProvider {
   func getTimeline(in context: Context, completion: @escaping (Timeline<LutskEntry>) -> Void) {
     let snap = WidgetSnapshotStore.load() ?? .empty
     let entry = LutskEntry(date: Date(), snapshot: snap)
-    // Refresh often enough for countdown; app also pushes reloads on data change.
     let next = Calendar.current.date(byAdding: .minute, value: 15, to: Date()) ?? Date().addingTimeInterval(900)
     completion(Timeline(entries: [entry], policy: .after(next)))
   }
@@ -30,10 +29,16 @@ struct LutskOutagesWidget: Widget {
   var body: some WidgetConfiguration {
     StaticConfiguration(kind: kind, provider: LutskOutagesProvider()) { entry in
       LutskWidgetView(entry: entry)
+        // System material only — never paint a second background rect.
+        .containerBackground(for: .widget) {
+          Color.clear
+        }
     }
     .configurationDisplayName("Луцьк — відключення")
     .description("Статус світла, countdown і таймлайн. Додайте на Today View (свайп вліво).")
     .supportedFamilies([.systemSmall, .systemMedium])
+    // Removes the system inset that reads as a box-in-box.
+    .contentMarginsDisabled()
   }
 }
 
@@ -61,7 +66,7 @@ struct LutskWidgetView: View {
   }
 
   var body: some View {
-    // Flat content on widget background — no nested card/box.
+    // Content only — no border, no card fill, no nested container.
     VStack(alignment: .leading, spacing: 5) {
       HStack(alignment: .center, spacing: 6) {
         Text("Луцьк")
@@ -89,24 +94,20 @@ struct LutskWidgetView: View {
       if !snap.intervals.isEmpty {
         MiniDayTimeline(intervals: snap.intervals)
           .frame(height: 7)
-          .padding(.top, 1)
       }
 
       if !chipLabels.isEmpty {
-        // Outage window chips (e.g. 06:00→08:30) — no legend.
-        chipsFlow
-          .padding(.top, 1)
+        chipsRow
       }
 
       Spacer(minLength: 0)
     }
-    .padding(12)
+    // Tiny inset only so text clears the system rounded corners — not a second box.
+    .padding(8)
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-    .background(Color(red: 0.10, green: 0.11, blue: 0.13))
   }
 
-  private var chipsFlow: some View {
-    // Simple wrapping via LazyVGrid for WidgetKit (no FlowLayout on older OS).
+  private var chipsRow: some View {
     let columns = [GridItem(.adaptive(minimum: 72), spacing: 4)]
     return LazyVGrid(columns: columns, alignment: .leading, spacing: 4) {
       ForEach(Array(chipLabels.enumerated()), id: \.offset) { _, label in
