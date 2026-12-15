@@ -33,7 +33,7 @@ struct LutskOutagesWidget: Widget {
           Color.clear
         }
     }
-    .configurationDisplayName("Луцьк — відключення")
+    .configurationDisplayName("Луцьк відключення")
     .description("Статус світла, countdown і таймлайн (середній віджет). Today View — свайп вліво.")
     // Medium only — square/small family was confusing vs desktop-like schedule layout.
     .supportedFamilies([.systemMedium])

@@ -55,7 +55,7 @@ class _LutskOutagesAppState extends State<LutskOutagesApp> {
   Widget build(BuildContext context) {
     final seed = const Color(0xFF2F9E64);
     return MaterialApp(
-      title: 'Луцьк — графік відключень',
+      title: 'Луцьк відключення',
       debugShowCheckedModeBanner: false,
       themeMode: _isDark ? ThemeMode.dark : ThemeMode.light,
       theme: ThemeData(
