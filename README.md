@@ -39,6 +39,8 @@ flutter run -d <ios-simulator-id>
 
 ```bash
 flutter build ios --simulator --no-codesign
+./tool/sign_ios_sim.sh   # App Group для віджета
+xcrun simctl install booted build/ios/iphonesimulator/Runner.app
 ```
 
 ### Фізичний пристрій (signing)
@@ -64,9 +66,20 @@ flutter build ios --simulator --no-codesign
 - `macos/Runner/VolynWebFetcher.swift` / `ios/Runner/VolynWebFetcher.swift` — WKWebView fetch
 - `lib/screens/home_screen.dart` — UI (popover на macOS, SafeArea на iOS)
 - `lib/widgets/day_timeline.dart` — таймлайн з мітками
-- `ios/WidgetFollowUp.md` — home-screen widget як follow-up
+- `ios/LutskOutagesWidget/` — WidgetKit (Today View / віджети зліва)
+- `ios/WidgetFollowUp.md` — як додати віджет
+
+## Віджет (Today View)
+
+Це екран **зліва від першої сторінки Home Screen** (свайп до краю).
+
+1. Відкрийте застосунок Луцьк і оберіть адресу (щоб записався snapshot).
+2. На Home Screen свайпніть до **Today View** (лівий екран) → **Edit** → **Add Widget** → **Луцьк — відключення**.
+   Або long-press Home Screen → **+** → пошук **Луцьк**.
+
+Віджет показує статус світла (зелений/червоний), чергу, countdown і міні-таймлайн.
 
 ## Обмеження
 
 - Android tooling не використовується
-- iOS home-screen widget — окремий follow-up
+- App Group на фізичному iPhone потребує Apple Developer Team

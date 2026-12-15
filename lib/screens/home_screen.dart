@@ -9,6 +9,7 @@ import '../services/outage_api.dart';
 import '../services/outage_repository.dart';
 import '../services/prefs_store.dart';
 import '../services/status_bar_bridge.dart';
+import '../services/widget_bridge.dart';
 import '../widgets/day_timeline.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -61,6 +62,7 @@ class _HomeScreenState extends State<HomeScreen> {
   bool _popoverResizeScheduled = false;
   Timer? _statusTick;
   Timer? _watchTick;
+  final _widgetBridge = WidgetBridge();
 
   @override
   void initState() {
@@ -229,6 +231,14 @@ class _HomeScreenState extends State<HomeScreen> {
     unawaited(
       widget.statusBar.setPowerStatus(
         StatusBarBridge.statusFor(_match),
+      ),
+    );
+    unawaited(
+      _widgetBridge.updateFromSchedule(
+        match: _match,
+        tomorrow: _matchTomorrow,
+        street: _street,
+        house: _house,
       ),
     );
     // Refresh countdown line each minute.

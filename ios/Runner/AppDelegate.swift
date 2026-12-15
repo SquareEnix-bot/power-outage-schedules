@@ -4,6 +4,7 @@ import UIKit
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
   private let webFetcher = VolynWebFetcher()
+  private let widgetBridge = WidgetBridge()
 
   override func application(
     _ application: UIApplication,
@@ -14,7 +15,9 @@ import UIKit
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+    let messenger = engineBridge.applicationRegistrar.messenger()
     // Same messenger as Dart MethodChannels — required for Cloudflare WKWebView fetch.
-    webFetcher.register(messenger: engineBridge.applicationRegistrar.messenger())
+    webFetcher.register(messenger: messenger)
+    widgetBridge.register(messenger: messenger)
   }
 }
