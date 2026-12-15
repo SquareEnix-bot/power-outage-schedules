@@ -14,8 +14,6 @@ class DayTimeline extends StatelessWidget {
   final double height;
   final bool showNowMarker;
 
-  static const _labelWidth = 36.0;
-
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
@@ -28,70 +26,24 @@ class DayTimeline extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        LayoutBuilder(
-          builder: (context, constraints) {
-            final width = constraints.maxWidth;
-            final placements = _placements(outages, width);
-            const topPad = 16.0;
-
-            return SizedBox(
-              height: topPad + height,
-              child: Stack(
-                clipBehavior: Clip.none,
-                children: [
-                  Positioned(
-                    left: 0,
-                    right: 0,
-                    top: topPad,
-                    height: height,
-                    child: CustomPaint(
-                      painter: _TimelinePainter(
-                        outages: outages,
-                        powerColor: const Color(0xFF2F9E64),
-                        outageColor: const Color(0xFFD64545),
-                        borderColor: scheme.onSurface.withValues(alpha: 0.28),
-                        edgeColor: const Color(0xFFF5F7FA).withValues(alpha: 0.85),
-                        nowMinutes: showNowMarker
-                            ? DateTime.now().hour * 60 + DateTime.now().minute
-                            : null,
-                      ),
-                    ),
-                  ),
-                  for (final p in placements)
-                    Positioned(
-                      left: p.left,
-                      top: 0,
-                      width: _labelWidth,
-                      child: Center(
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 3,
-                            vertical: 1,
-                          ),
-                          decoration: BoxDecoration(
-                            color: scheme.surface.withValues(alpha: 0.92),
-                            borderRadius: BorderRadius.circular(3),
-                            border: Border.all(
-                              color: p.color.withValues(alpha: 0.55),
-                            ),
-                          ),
-                          child: Text(
-                            p.text,
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              fontSize: 8.5,
-                              fontWeight: FontWeight.w700,
-                              color: p.color,
-                              height: 1.1,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
+        // Small top pad so the “now” marker cap above the bar isn’t clipped.
+        Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: SizedBox(
+            height: height,
+            child: CustomPaint(
+              painter: _TimelinePainter(
+                outages: outages,
+                powerColor: const Color(0xFF2F9E64),
+                outageColor: const Color(0xFFD64545),
+                borderColor: scheme.onSurface.withValues(alpha: 0.28),
+                edgeColor: const Color(0xFFF5F7FA).withValues(alpha: 0.85),
+                nowMinutes: showNowMarker
+                    ? DateTime.now().hour * 60 + DateTime.now().minute
+                    : null,
               ),
-            );
-          },
+            ),
+          ),
         ),
         const SizedBox(height: 1),
         Row(
@@ -148,51 +100,11 @@ class DayTimeline extends StatelessWidget {
     );
   }
 
-  /// Start/end labels only above the bar, centered on each outage edge.
-  List<_LabelPlacement> _placements(List<TimeInterval> outages, double width) {
-    final day = 24 * 60;
-    final out = <_LabelPlacement>[];
-    for (final o in outages) {
-      final startX = (o.startMinutes / day) * width;
-      final endX = (o.endMinutes / day) * width;
-      final startText = _fmt(o.startMinutes);
-      final endText = _fmt(o.endMinutes);
-
-      out.add(
-        _LabelPlacement(
-          left: (startX - _labelWidth / 2).clamp(0.0, width - _labelWidth),
-          text: startText,
-          color: const Color(0xFFD64545),
-        ),
-      );
-      out.add(
-        _LabelPlacement(
-          left: (endX - _labelWidth / 2).clamp(0.0, width - _labelWidth),
-          text: endText,
-          color: const Color(0xFFD64545),
-        ),
-      );
-    }
-    return out;
-  }
-
   static String _fmt(int minutes) {
     final h = (minutes ~/ 60).clamp(0, 24);
     final m = minutes % 60;
     return '${h.toString().padLeft(2, '0')}:${m.toString().padLeft(2, '0')}';
   }
-}
-
-class _LabelPlacement {
-  const _LabelPlacement({
-    required this.left,
-    required this.text,
-    required this.color,
-  });
-
-  final double left;
-  final String text;
-  final Color color;
 }
 
 class _LegendDot extends StatelessWidget {

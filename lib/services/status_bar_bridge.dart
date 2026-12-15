@@ -137,10 +137,20 @@ class PowerCountdown {
   final int minutesLeft;
   final String untilLabel;
 
+  /// Compact Ukrainian duration: "55 хв", "12 год", or "12 год 55 хв".
+  static String formatDuration(int totalMinutes) {
+    final m = totalMinutes < 0 ? 0 : totalMinutes;
+    final hours = m ~/ 60;
+    final minutes = m % 60;
+    if (hours == 0) return '$minutes хв';
+    if (minutes == 0) return '$hours год';
+    return '$hours год $minutes хв';
+  }
+
   String get line {
     if (inOutage) {
-      return 'Зараз відключення · до $untilLabel';
+      return 'До світла: ${formatDuration(minutesLeft)}';
     }
-    return 'До відключення: $minutesLeft хв';
+    return 'До відключення: ${formatDuration(minutesLeft)}';
   }
 }

@@ -59,7 +59,7 @@ void main() {
     );
     expect(before?.inOutage, false);
     expect(before?.minutesLeft, 90);
-    expect(before?.line, 'До відключення: 90 хв');
+    expect(before?.line, 'До відключення: 1 год 30 хв');
 
     final during = StatusBarBridge.countdownFor(
       today,
@@ -67,7 +67,7 @@ void main() {
     );
     expect(during?.inOutage, true);
     expect(during?.minutesLeft, 180);
-    expect(during?.line, 'Зараз відключення · до 15:00');
+    expect(during?.line, 'До світла: 3 год');
 
     final evening = StatusBarBridge.countdownFor(
       today,
@@ -77,7 +77,7 @@ void main() {
     expect(evening?.inOutage, false);
     expect(evening?.minutesLeft, 12 * 60); // to 09:00 tomorrow
     expect(evening?.untilLabel, '09:00');
-    expect(evening?.line, 'До відключення: 720 хв');
+    expect(evening?.line, 'До відключення: 12 год');
 
     // After today's last window with no tomorrow → no countdown.
     expect(
@@ -87,5 +87,12 @@ void main() {
       ),
       isNull,
     );
+  });
+
+  test('formatDuration uses hours and minutes', () {
+    expect(PowerCountdown.formatDuration(0), '0 хв');
+    expect(PowerCountdown.formatDuration(55), '55 хв');
+    expect(PowerCountdown.formatDuration(60), '1 год');
+    expect(PowerCountdown.formatDuration(775), '12 год 55 хв');
   });
 }
