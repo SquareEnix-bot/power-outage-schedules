@@ -65,44 +65,39 @@ struct LutskWidgetView: View {
   }
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 0) {
-      VStack(alignment: .leading, spacing: 8) {
-        HStack(alignment: .center, spacing: 6) {
-          Text("Луцьк")
-            .font(.headline.weight(.bold))
-            .foregroundStyle(.primary)
-          Spacer(minLength: 4)
-          Circle()
-            .fill(statusColor)
-            .frame(width: 9, height: 9)
-        }
-
-        Text(snap.statusLabel)
-          .font(.subheadline.weight(.bold))
-          .foregroundStyle(statusColor)
-          .lineLimit(1)
-
-        if !snap.countdownLine.isEmpty {
-          Text(snap.countdownLine)
-            .font(.subheadline.weight(.semibold))
-            .foregroundStyle(snap.inOutage ? statusColor : .primary)
-            .lineLimit(2)
-            .minimumScaleFactor(0.9)
-        }
+    // Tight stack — no Spacer gap between countdown and timeline.
+    VStack(alignment: .leading, spacing: 8) {
+      HStack(alignment: .center, spacing: 6) {
+        Text("Луцьк")
+          .font(.headline.weight(.bold))
+          .foregroundStyle(.primary)
+        Spacer(minLength: 4)
+        Circle()
+          .fill(statusColor)
+          .frame(width: 9, height: 9)
       }
 
-      Spacer(minLength: 10)
+      Text(snap.statusLabel)
+        .font(.subheadline.weight(.bold))
+        .foregroundStyle(statusColor)
+        .lineLimit(1)
 
-      VStack(alignment: .leading, spacing: 8) {
-        if !snap.intervals.isEmpty {
-          MiniDayTimeline(intervals: snap.intervals)
-            .frame(height: 8)
-        }
+      if !snap.countdownLine.isEmpty {
+        Text(snap.countdownLine)
+          .font(.subheadline.weight(.semibold))
+          .foregroundStyle(snap.inOutage ? statusColor : .primary)
+          .lineLimit(2)
+          .minimumScaleFactor(0.9)
+      }
 
-        if !chipLabels.isEmpty {
-          // Single row only — never wrap mid-label ("06:00→08:3" / "0").
-          singleLineChips
-        }
+      if !snap.intervals.isEmpty {
+        MiniDayTimeline(intervals: snap.intervals)
+          .frame(height: 8)
+      }
+
+      if !chipLabels.isEmpty {
+        // Single row only — never wrap mid-label ("06:00→08:3" / "0").
+        singleLineChips
       }
     }
     .padding(10)
@@ -117,8 +112,8 @@ struct LutskWidgetView: View {
           .foregroundStyle(Color(red: 0.84, green: 0.27, blue: 0.27))
           .lineLimit(1)
           .fixedSize(horizontal: true, vertical: false)
-          .padding(.horizontal, 7)
-          .padding(.vertical, 4)
+          .padding(.horizontal, 10)
+          .padding(.vertical, 6)
           .background(
             Capsule()
               .fill(Color(red: 0.84, green: 0.27, blue: 0.27).opacity(0.16))
