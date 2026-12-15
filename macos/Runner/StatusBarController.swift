@@ -50,7 +50,7 @@ final class StatusBarController {
           let size = NSSize(
             width: max(320, min(width, 480)),
             // Keep in sync with Flutter `_popoverMaxHeight`.
-            height: max(120, min(height, 640))
+            height: max(120, min(height, 560))
           )
           DispatchQueue.main.async {
             self.applyPopoverSize(size)

@@ -36,12 +36,10 @@ class _HomeScreenState extends State<HomeScreen> {
   /// Background poll aligned with cache TTL.
   static const _watchInterval = Duration(minutes: 15);
   static const _popoverWidth = 400.0;
-  /// Tall enough for header + address + status (timeline + chips + legend) +
-  /// optional tomorrow + footer without clamping a normal day.
-  static const _popoverMaxHeight = 640.0;
-  /// Extra points so measured height never clips after native resize
-  /// (fractional fonts, macOS popover chrome, countdown wrap).
-  static const _popoverHeightPad = 28.0;
+  /// Ceiling only — normal days must fit well below this.
+  static const _popoverMaxHeight = 560.0;
+  /// Tiny ceil slack so fractional fonts don’t clip the last line.
+  static const _popoverHeightPad = 2.0;
 
   bool _loading = true;
   bool _refreshing = false;
@@ -55,6 +53,7 @@ class _HomeScreenState extends State<HomeScreen> {
   bool _editingAddress = true;
   final _streetController = TextEditingController();
   final _contentKey = GlobalKey();
+  final _scrollController = ScrollController();
   double? _lastPopoverHeight;
   double? _measuredContentHeight;
   Timer? _statusTick;
@@ -90,6 +89,7 @@ class _HomeScreenState extends State<HomeScreen> {
     _statusTick?.cancel();
     _watchTick?.cancel();
     _streetController.dispose();
+    _scrollController.dispose();
     super.dispose();
   }
 
@@ -215,10 +215,15 @@ class _HomeScreenState extends State<HomeScreen> {
     if (prevNeedsScroll != _needsPopoverScroll) {
       setState(() {});
     }
+    // Tight hug: measured intrinsic height + 2pt only (no empty cavern).
     final height =
-        (contentH + _popoverHeightPad).clamp(160.0, _popoverMaxHeight);
+        (contentH + _popoverHeightPad).clamp(120.0, _popoverMaxHeight);
     if (_lastPopoverHeight != null &&
-        (height - _lastPopoverHeight!).abs() < 1.0) {
+        (height - _lastPopoverHeight!).abs() < 0.5) {
+      // Still pin scroll to top so a prior short-viewport offset can’t stick.
+      if (_scrollController.hasClients && _scrollController.offset != 0) {
+        _scrollController.jumpTo(0);
+      }
       return;
     }
     _lastPopoverHeight = height;
@@ -228,6 +233,9 @@ class _HomeScreenState extends State<HomeScreen> {
         height: height,
       ),
     );
+    if (_scrollController.hasClients) {
+      _scrollController.jumpTo(0);
+    }
     // Native resize changes constraints — remeasure once after it lands.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -320,22 +328,47 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               );
 
-    final content = KeyedSubtree(
-      key: _contentKey,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          _chrome(scheme),
-          body,
-        ],
-      ),
+    final column = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _chrome(scheme),
+        body,
+      ],
     );
 
-    // Keep a vertical ScrollView so content can measure intrinsically while the
-    // NSPopover is still short; lock scrolling (and hide the scrollbar) for a
-    // normal day. Scroll only when content exceeds `_popoverMaxHeight`.
+    // Measure an intrinsically sized column (not the route viewport).
+    // OverflowBox keeps vertical constraints unbounded so a short starter
+    // popover still reports the true content height; ClipRect hides the brief
+    // overflow until NSPopover catches up. Scroll only if we hit the ceiling.
     final needsScroll = _needsPopoverScroll;
+    final measured = KeyedSubtree(key: _contentKey, child: column);
+
+    final Widget bodyChild;
+    if (needsScroll) {
+      bodyChild = ScrollConfiguration(
+        behavior:
+            ScrollConfiguration.of(context).copyWith(scrollbars: true),
+        child: SingleChildScrollView(
+          controller: _scrollController,
+          primary: false,
+          physics: const ClampingScrollPhysics(),
+          child: measured,
+        ),
+      );
+    } else {
+      bodyChild = ClipRect(
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: OverflowBox(
+            alignment: Alignment.topCenter,
+            minHeight: 0,
+            maxHeight: double.infinity,
+            child: measured,
+          ),
+        ),
+      );
+    }
 
     return Scaffold(
       backgroundColor: scheme.surface,
@@ -343,16 +376,7 @@ class _HomeScreenState extends State<HomeScreen> {
         context: context,
         removeTop: true,
         removeBottom: true,
-        child: ScrollConfiguration(
-          behavior:
-              ScrollConfiguration.of(context).copyWith(scrollbars: needsScroll),
-          child: SingleChildScrollView(
-            physics: needsScroll
-                ? const ClampingScrollPhysics()
-                : const NeverScrollableScrollPhysics(),
-            child: content,
-          ),
-        ),
+        child: bodyChild,
       ),
     );
   }

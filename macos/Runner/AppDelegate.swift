@@ -39,8 +39,8 @@ class AppDelegate: FlutterAppDelegate {
     let messenger = flutterViewController.engine.binaryMessenger
 
     let content = PopoverContentController(flutterViewController: flutterViewController)
-    // Starter size near a typical schedule view; Flutter refines via setPopoverContentSize.
-    popover.contentSize = NSSize(width: 400, height: 420)
+    // Short starter; Flutter hugs measured content via setPopoverContentSize.
+    popover.contentSize = NSSize(width: 400, height: 300)
     popover.contentViewController = content
 
     // Register before the Flutter UI starts fetching in HomeScreen.initState.
