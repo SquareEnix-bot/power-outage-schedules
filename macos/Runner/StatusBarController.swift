@@ -12,7 +12,7 @@ final class StatusBarController: NSObject {
   private var popover: NSPopover
   private var status: PowerStatusIcon = .unknown
   private let channel: FlutterMethodChannel?
-  private var lastFittedSize = NSSize(width: 400, height: 480)
+  private var lastFittedSize = NSSize(width: 400, height: 360)
 
   init(popover: NSPopover, messenger: FlutterBinaryMessenger?) {
     self.popover = popover
@@ -57,10 +57,17 @@ final class StatusBarController: NSObject {
           // Keep in sync with Flutter `_popoverMaxHeight`.
           height: max(120, min(height, 560))
         )
-        DispatchQueue.main.async {
+        // Apply synchronously on main — an extra async hop raced Flutter's
+        // post-resize remasure and left contentSize stuck on the starter.
+        let apply = {
           self.applyPopoverSize(size)
+          result(nil)
         }
-        result(nil)
+        if Thread.isMainThread {
+          apply()
+        } else {
+          DispatchQueue.main.async(execute: apply)
+        }
       case "quit":
         NSApp.terminate(nil)
         result(nil)
@@ -102,11 +109,13 @@ final class StatusBarController: NSObject {
   func showPopover() {
     guard let button = statusItem.button else { return }
     if !popover.isShown {
-      // Re-pin chrome to last fitted size before show (avoids stale clip/cavern).
+      // Pin chrome to last successful Flutter hug before show. Do not reset to
+      // the tall starter — that raced remasure and left an empty top cavern.
       applyPopoverSize(lastFittedSize)
       popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
       popover.contentViewController?.view.window?.makeKey()
       NSApp.activate(ignoringOtherApps: true)
+      // Remasure after show once layout is attached to a live window.
       channel?.invokeMethod("popoverDidShow", arguments: nil)
     }
   }

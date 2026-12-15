@@ -39,10 +39,10 @@
 		<dict>
 			<key>cdhash</key>
 			<data>
-			0EpZ03nzsLzQK8kvfsW0qRhnWII=
+			IJ9X/um9RC0zvQZ5ByEgXJ4mauE=
 			</data>
 			<key>requirement</key>
-			<string>cdhash H"d04a59d379f3b0bcd02bc92f7ec5b4a918675882" or cdhash H"9696901c328d1467cb34043a7628f151d81d2bd4"</string>
+			<string>cdhash H"209f57fee9bd442d33bd06790721205c9e266ae1" or cdhash H"c9359c40ac9d7f02fd9a481e3dea9b90d2392a76"</string>
 		</dict>
 		<key>Frameworks/FlutterMacOS.framework</key>
 		<dict>

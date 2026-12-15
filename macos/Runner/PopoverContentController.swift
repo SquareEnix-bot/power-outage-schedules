@@ -3,7 +3,8 @@ import FlutterMacOS
 
 final class PopoverContentController: NSViewController {
   private let flutterViewController: FlutterViewController
-  private var fittedSize = NSSize(width: 400, height: 480)
+  /// Matches AppDelegate starter; Flutter replaces this after settled measure.
+  private var fittedSize = NSSize(width: 400, height: 360)
 
   init(flutterViewController: FlutterViewController) {
     self.flutterViewController = flutterViewController
@@ -26,14 +27,11 @@ final class PopoverContentController: NSViewController {
   override func viewDidLoad() {
     super.viewDidLoad()
     addChild(flutterViewController)
-    view.addSubview(flutterViewController.view)
-    flutterViewController.view.translatesAutoresizingMaskIntoConstraints = false
-    NSLayoutConstraint.activate([
-      flutterViewController.view.topAnchor.constraint(equalTo: view.topAnchor),
-      flutterViewController.view.bottomAnchor.constraint(equalTo: view.bottomAnchor),
-      flutterViewController.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-      flutterViewController.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-    ])
+    let flutterView = flutterViewController.view
+    flutterView.translatesAutoresizingMaskIntoConstraints = true
+    flutterView.autoresizingMask = [.width, .height]
+    flutterView.frame = view.bounds
+    view.addSubview(flutterView)
   }
 
   override func viewDidAppear() {
@@ -42,11 +40,15 @@ final class PopoverContentController: NSViewController {
     NSApp.activate(ignoringOtherApps: true)
   }
 
-  /// Drive both preferredContentSize and the hosting view frame.
+  /// Drive preferredContentSize, hosting frame, and Flutter surface together.
   func applyFittedSize(_ size: NSSize) {
     fittedSize = size
     preferredContentSize = size
     view.setFrameSize(size)
+    // Frame-based resize keeps the Flutter surface pinned to (0,0) — Auto
+    // Layout constraints intermittently left a translucent gap at the top
+    // when contentSize changed around popover show.
+    flutterViewController.view.frame = view.bounds
     view.needsLayout = true
     view.layoutSubtreeIfNeeded()
   }

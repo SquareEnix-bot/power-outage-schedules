@@ -56,6 +56,8 @@ class _HomeScreenState extends State<HomeScreen> {
   final _scrollController = ScrollController();
   double? _lastPopoverHeight;
   double? _measuredContentHeight;
+  int _popoverResizeGen = 0;
+  bool _popoverResizeScheduled = false;
   Timer? _statusTick;
   Timer? _watchTick;
 
@@ -69,18 +71,18 @@ class _HomeScreenState extends State<HomeScreen> {
     _watchTick = Timer.periodic(_watchInterval, (_) {
       unawaited(_load(force: true, quiet: true, fromWatch: true));
     });
+    // Prime fitted size after first layout so the first open is not stuck on
+    // the native starter height.
+    _schedulePopoverResize(force: true);
   }
 
-  /// Left-click opened the NSPopover — clear stale measure/scroll and hug again.
+  /// Left-click opened the NSPopover — remasure after layout settles.
+  /// Keep the last good height until a new measure succeeds (avoids flashing
+  /// the tall starter / empty cavern when a mid-layout measure fails).
   void _onPopoverDidShow() {
     if (!mounted) return;
-    _lastPopoverHeight = null;
-    _measuredContentHeight = null;
-    if (_scrollController.hasClients) {
-      _scrollController.jumpTo(0);
-    }
-    setState(() {});
-    _schedulePopoverResize();
+    _pinScrollToTop();
+    _schedulePopoverResize(force: true);
   }
 
   Future<void> _bootstrap() async {
@@ -232,8 +234,31 @@ class _HomeScreenState extends State<HomeScreen> {
     if (mounted) setState(() {});
   }
 
-  void _schedulePopoverResize() {
-    WidgetsBinding.instance.addPostFrameCallback((_) => _reportPopoverSize());
+  /// Wait for layout to settle, then hug NSPopover to intrinsic content height.
+  /// [force] ignores the last-height short-circuit (used on open / content swap).
+  void _schedulePopoverResize({bool force = false}) {
+    if (_popoverResizeScheduled && !force) return;
+    _popoverResizeScheduled = true;
+    final gen = ++_popoverResizeGen;
+    unawaited(_runSettledPopoverResize(gen: gen, force: force));
+  }
+
+  Future<void> _runSettledPopoverResize({
+    required int gen,
+    required bool force,
+  }) async {
+    try {
+      // Two frames: build → layout → stable intrinsic metrics.
+      await WidgetsBinding.instance.endOfFrame;
+      if (!mounted || gen != _popoverResizeGen) return;
+      await WidgetsBinding.instance.endOfFrame;
+      if (!mounted || gen != _popoverResizeGen) return;
+      await _reportPopoverSize(force: force, gen: gen, remasurePass: false);
+    } finally {
+      if (gen == _popoverResizeGen) {
+        _popoverResizeScheduled = false;
+      }
+    }
   }
 
   void _pinScrollToTop() {
@@ -242,46 +267,72 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  void _reportPopoverSize() {
-    if (!mounted) return;
+  Future<void> _reportPopoverSize({
+    required bool force,
+    required int gen,
+    required bool remasurePass,
+  }) async {
+    if (!mounted || gen != _popoverResizeGen) return;
     final box = _contentKey.currentContext?.findRenderObject() as RenderBox?;
-    if (box == null) return;
+    if (box == null || !box.hasSize) {
+      // Layout not ready — retry once on the next frame instead of applying a
+      // bad height (which caused intermittent clip / cavern).
+      if (!remasurePass) {
+        await WidgetsBinding.instance.endOfFrame;
+        if (!mounted || gen != _popoverResizeGen) return;
+        await _reportPopoverSize(
+          force: force,
+          gen: gen,
+          remasurePass: true,
+        );
+      }
+      return;
+    }
 
-    // Prefer intrinsic height so a tight Scaffold/viewport cannot report itself
-    // as “content” (that feedback loop caused clip + stuck scroll).
-    final width = box.hasSize ? box.size.width : _popoverWidth;
+    // Prefer intrinsic height so a tight viewport cannot report itself as
+    // “content” (that feedback loop caused clip + stuck scroll).
+    final width = box.size.width > 0 ? box.size.width : _popoverWidth;
     var contentH = box.getMaxIntrinsicHeight(width);
     if (!contentH.isFinite || contentH <= 0) {
-      if (!box.hasSize) return;
       contentH = box.size.height;
     }
+    if (!contentH.isFinite || contentH <= 0) return;
     contentH = contentH.ceilToDouble();
 
     final prevNeedsScroll = _needsPopoverScroll;
     _measuredContentHeight = contentH;
     if (prevNeedsScroll != _needsPopoverScroll) {
       setState(() {});
+      // Scroll ↔ hug layout swap needs another settled pass.
+      await WidgetsBinding.instance.endOfFrame;
+      if (!mounted || gen != _popoverResizeGen) return;
+      await _reportPopoverSize(
+        force: true,
+        gen: gen,
+        remasurePass: true,
+      );
+      return;
     }
     // Tight hug: measured intrinsic height + small ceil slack (no empty cavern).
     final height =
         (contentH + _popoverHeightPad).clamp(120.0, _popoverMaxHeight);
     _pinScrollToTop();
-    if (_lastPopoverHeight != null &&
+    if (!force &&
+        _lastPopoverHeight != null &&
         (height - _lastPopoverHeight!).abs() < 0.5) {
       return;
     }
     _lastPopoverHeight = height;
-    unawaited(
-      widget.statusBar.setPopoverContentSize(
-        width: _popoverWidth,
-        height: height,
-      ),
+    // Await native apply so the follow-up remasure sees the new constraints.
+    await widget.statusBar.setPopoverContentSize(
+      width: _popoverWidth,
+      height: height,
     );
-    // Native resize changes constraints — remeasure once after it lands.
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      WidgetsBinding.instance.addPostFrameCallback((_) => _reportPopoverSize());
-    });
+    if (!mounted || gen != _popoverResizeGen) return;
+    if (remasurePass) return;
+    await WidgetsBinding.instance.endOfFrame;
+    if (!mounted || gen != _popoverResizeGen) return;
+    await _reportPopoverSize(force: false, gen: gen, remasurePass: true);
   }
 
   /// Scroll only when content cannot fit even at `_popoverMaxHeight`.
