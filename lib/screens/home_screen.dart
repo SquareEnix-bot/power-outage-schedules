@@ -96,6 +96,8 @@ class _HomeScreenState extends State<HomeScreen> {
   String _fmt(DateTime d) =>
       '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
+  bool get _hasCachedSchedule => _today.isNotEmpty;
+
   Future<void> _load({
     bool force = false,
     bool quiet = false,
@@ -103,11 +105,17 @@ class _HomeScreenState extends State<HomeScreen> {
   }) async {
     if (_refreshing) return;
     _refreshing = true;
+    // Full-page spinner only on cold start with nothing to show.
+    // Refresh / watch must keep the last schedule visible (inline progress).
+    final blankBody = !_hasCachedSchedule;
     if (!quiet && mounted) {
       setState(() {
-        _loading = true;
+        if (blankBody) _loading = true;
         _error = null;
       });
+    } else if (mounted) {
+      // Quiet watch still needs the refresh affordance to spin/disable.
+      setState(() {});
     }
     try {
       final now = DateTime.now();
@@ -135,6 +143,9 @@ class _HomeScreenState extends State<HomeScreen> {
         _fetchedHint = DateTime.now();
         _loading = false;
         _error = null;
+        // Force native remasure after loading → content (avoid stale cavern).
+        _lastPopoverHeight = null;
+        _measuredContentHeight = null;
         if (resolvedStreet != null) {
           _street = resolvedStreet;
           if (_streetController.text.trim() != resolvedStreet) {
@@ -177,13 +188,17 @@ class _HomeScreenState extends State<HomeScreen> {
           _error = e is OutageFetchException
               ? e
               : OutageFetchException.unknown;
+          _lastPopoverHeight = null;
+          _measuredContentHeight = null;
         });
       }
-      if (!fromWatch) {
+      // Keep tray from prior cache when we still have rows; only unknown if empty.
+      if (!fromWatch && !_hasCachedSchedule) {
         await widget.statusBar.setPowerStatus(PowerTrayStatus.unknown);
       }
     } finally {
       _refreshing = false;
+      if (mounted) setState(() {});
     }
   }
 
@@ -281,52 +296,61 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     _schedulePopoverResize();
-    final body = _loading
-        ? const Padding(
-            padding: EdgeInsets.symmetric(vertical: 28),
-            child: Center(
-              child: SizedBox(
-                width: 22,
-                height: 22,
-                child: CircularProgressIndicator(strokeWidth: 2),
+
+    // Cold start only: never blank a popover that already has schedule rows.
+    final Widget body;
+    if (_loading && !_hasCachedSchedule) {
+      body = const Padding(
+        padding: EdgeInsets.symmetric(vertical: 28),
+        child: Center(
+          child: SizedBox(
+            width: 22,
+            height: 22,
+            child: CircularProgressIndicator(strokeWidth: 2),
+          ),
+        ),
+      );
+    } else if (_error != null && !_hasCachedSchedule) {
+      body = _errorPane();
+    } else {
+      body = Padding(
+        padding: const EdgeInsets.fromLTRB(10, 2, 10, 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (_error != null) ...[
+              _errorBanner(scheme),
+              const SizedBox(height: 8),
+            ],
+            _selectors(scheme),
+            if (_match != null) ...[
+              const SizedBox(height: 8),
+              _resultPane(scheme),
+            ] else if (_street != null && _house != null) ...[
+              const SizedBox(height: 8),
+              Text(
+                'Для цієї адреси сьогодні записів немає.',
+                style: TextStyle(
+                  fontSize: 12,
+                  color: scheme.onSurface.withValues(alpha: 0.65),
+                ),
+              ),
+            ],
+            const SizedBox(height: 8),
+            Text(
+              'Фактичний час може відрізнятися на 20–30 хв.\n'
+              'Джерело: Волиньобленерго.',
+              style: TextStyle(
+                fontSize: 10.5,
+                height: 1.3,
+                color: scheme.onSurface.withValues(alpha: 0.5),
               ),
             ),
-          )
-        : _error != null
-            ? _errorPane()
-            : Padding(
-                padding: const EdgeInsets.fromLTRB(10, 2, 10, 8),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    _selectors(scheme),
-                    if (_match != null) ...[
-                      const SizedBox(height: 8),
-                      _resultPane(scheme),
-                    ] else if (_street != null && _house != null) ...[
-                      const SizedBox(height: 8),
-                      Text(
-                        'Для цієї адреси сьогодні записів немає.',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: scheme.onSurface.withValues(alpha: 0.65),
-                        ),
-                      ),
-                    ],
-                    const SizedBox(height: 8),
-                    Text(
-                      'Фактичний час може відрізнятися на 20–30 хв.\n'
-                      'Джерело: Волиньобленерго.',
-                      style: TextStyle(
-                        fontSize: 10.5,
-                        height: 1.3,
-                        color: scheme.onSurface.withValues(alpha: 0.5),
-                      ),
-                    ),
-                  ],
-                ),
-              );
+          ],
+        ),
+      );
+    }
 
     final column = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -427,8 +451,19 @@ class _HomeScreenState extends State<HomeScreen> {
             visualDensity: VisualDensity.compact,
             padding: EdgeInsets.zero,
             constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-            onPressed: _loading ? null : () => _load(force: true),
-            icon: const Icon(Icons.refresh, size: 18),
+            onPressed: (_loading || _refreshing)
+                ? null
+                : () => _load(force: true),
+            icon: _refreshing
+                ? SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: scheme.primary,
+                    ),
+                  )
+                : const Icon(Icons.refresh, size: 18),
           ),
           IconButton(
             tooltip: 'Вийти',
@@ -439,6 +474,45 @@ class _HomeScreenState extends State<HomeScreen> {
             icon: const Icon(Icons.power_settings_new, size: 18),
           ),
         ],
+      ),
+    );
+  }
+
+  /// Compact notice when a refresh failed but cached rows are still shown.
+  Widget _errorBanner(ColorScheme scheme) {
+    final err = _error!;
+    return Material(
+      color: scheme.errorContainer.withValues(alpha: 0.55),
+      borderRadius: BorderRadius.circular(8),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(10, 8, 6, 8),
+        child: Row(
+          children: [
+            Icon(Icons.error_outline, size: 16, color: scheme.onErrorContainer),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                '${err.title}. Показано збережений графік.',
+                style: TextStyle(
+                  fontSize: 11.5,
+                  height: 1.25,
+                  color: scheme.onErrorContainer,
+                ),
+              ),
+            ),
+            TextButton(
+              style: TextButton.styleFrom(
+                visualDensity: VisualDensity.compact,
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+                foregroundColor: scheme.onErrorContainer,
+              ),
+              onPressed: (_loading || _refreshing)
+                  ? null
+                  : () => _load(force: true),
+              child: const Text('Ще раз', style: TextStyle(fontSize: 11.5)),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -475,7 +549,9 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
           const SizedBox(height: 18),
           FilledButton.icon(
-            onPressed: _loading ? null : () => _load(force: true),
+            onPressed: (_loading || _refreshing)
+                ? null
+                : () => _load(force: true),
             icon: const Icon(Icons.refresh, size: 18),
             label: const Text('Спробувати знову'),
           ),
