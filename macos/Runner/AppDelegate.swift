@@ -39,8 +39,9 @@ class AppDelegate: FlutterAppDelegate {
     let messenger = flutterViewController.engine.binaryMessenger
 
     let content = PopoverContentController(flutterViewController: flutterViewController)
-    // Short starter; Flutter hugs measured content via setPopoverContentSize.
-    popover.contentSize = NSSize(width: 400, height: 300)
+    // Tall-enough starter so header→footer paint before the first hug resize.
+    // Flutter then shrinks NSPopover to measured content (no cavern, no clip).
+    popover.contentSize = NSSize(width: 400, height: 480)
     popover.contentViewController = content
 
     // Register before the Flutter UI starts fetching in HomeScreen.initState.

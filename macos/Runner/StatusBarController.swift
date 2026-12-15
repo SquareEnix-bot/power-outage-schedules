@@ -7,72 +7,75 @@ enum PowerStatusIcon {
   case outage
 }
 
-final class StatusBarController {
+final class StatusBarController: NSObject {
   private var statusItem: NSStatusItem
   private var popover: NSPopover
   private var status: PowerStatusIcon = .unknown
   private let channel: FlutterMethodChannel?
+  private var lastFittedSize = NSSize(width: 400, height: 480)
 
   init(popover: NSPopover, messenger: FlutterBinaryMessenger?) {
     self.popover = popover
     statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-
     if let messenger {
       channel = FlutterMethodChannel(
         name: "ua.energy.volyn.lutsk_outages/status_bar",
         binaryMessenger: messenger
       )
-      channel?.setMethodCallHandler { [weak self] call, result in
-        guard let self else {
-          result(FlutterMethodNotImplemented)
-          return
-        }
-        switch call.method {
-        case "setPowerStatus":
-          let raw = call.arguments as? String ?? "unknown"
-          self.applyStatus(Self.parse(raw))
-          result(nil)
-        case "setPopoverContentSize":
-          guard
-            let args = call.arguments as? [String: Any],
-            let width = Self.doubleValue(args["width"]),
-            let height = Self.doubleValue(args["height"])
-          else {
-            result(
-              FlutterError(
-                code: "bad_args",
-                message: "width/height required",
-                details: nil
-              )
-            )
-            return
-          }
-          let size = NSSize(
-            width: max(320, min(width, 480)),
-            // Keep in sync with Flutter `_popoverMaxHeight`.
-            height: max(120, min(height, 560))
-          )
-          DispatchQueue.main.async {
-            self.applyPopoverSize(size)
-          }
-          result(nil)
-        case "quit":
-          NSApp.terminate(nil)
-          result(nil)
-        default:
-          result(FlutterMethodNotImplemented)
-        }
-      }
     } else {
       channel = nil
+    }
+    super.init()
+
+    channel?.setMethodCallHandler { [weak self] call, result in
+      guard let self else {
+        result(FlutterMethodNotImplemented)
+        return
+      }
+      switch call.method {
+      case "setPowerStatus":
+        let raw = call.arguments as? String ?? "unknown"
+        self.applyStatus(Self.parse(raw))
+        result(nil)
+      case "setPopoverContentSize":
+        guard
+          let args = call.arguments as? [String: Any],
+          let width = Self.doubleValue(args["width"]),
+          let height = Self.doubleValue(args["height"])
+        else {
+          result(
+            FlutterError(
+              code: "bad_args",
+              message: "width/height required",
+              details: nil
+            )
+          )
+          return
+        }
+        let size = NSSize(
+          width: max(320, min(width, 480)),
+          // Keep in sync with Flutter `_popoverMaxHeight`.
+          height: max(120, min(height, 560))
+        )
+        DispatchQueue.main.async {
+          self.applyPopoverSize(size)
+        }
+        result(nil)
+      case "quit":
+        NSApp.terminate(nil)
+        result(nil)
+      default:
+        result(FlutterMethodNotImplemented)
+      }
     }
 
     if let button = statusItem.button {
       button.image = Self.makeBoltImage(color: .systemGray)
       button.image?.isTemplate = false
       button.toolTip = "Луцьк — графік відключень"
-      button.action = #selector(togglePopover(_:))
+      button.action = #selector(handleStatusItemClick(_:))
       button.target = self
+      // Left = popover, right/control = Quit menu.
       button.sendAction(on: [.leftMouseUp, .rightMouseUp])
     }
   }
@@ -99,19 +102,62 @@ final class StatusBarController {
   func showPopover() {
     guard let button = statusItem.button else { return }
     if !popover.isShown {
+      // Re-pin chrome to last fitted size before show (avoids stale clip/cavern).
+      applyPopoverSize(lastFittedSize)
       popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
       popover.contentViewController?.view.window?.makeKey()
       NSApp.activate(ignoringOtherApps: true)
+      channel?.invokeMethod("popoverDidShow", arguments: nil)
     }
   }
 
-  @objc private func togglePopover(_ sender: AnyObject?) {
+  @objc private func handleStatusItemClick(_ sender: AnyObject?) {
+    guard let event = NSApp.currentEvent else {
+      togglePopover(sender)
+      return
+    }
+    let isSecondary =
+      event.type == .rightMouseUp
+      || (event.type == .leftMouseUp && event.modifierFlags.contains(.control))
+    if isSecondary {
+      showQuitMenu()
+      return
+    }
+    togglePopover(sender)
+  }
+
+  private func togglePopover(_ sender: AnyObject?) {
     guard statusItem.button != nil else { return }
     if popover.isShown {
       popover.performClose(sender)
     } else {
       showPopover()
     }
+  }
+
+  private func showQuitMenu() {
+    guard let button = statusItem.button else { return }
+    if popover.isShown {
+      popover.performClose(nil)
+    }
+    let menu = NSMenu()
+    let quit = NSMenuItem(
+      title: "Вийти",
+      action: #selector(quitApp(_:)),
+      keyEquivalent: "q"
+    )
+    quit.target = self
+    menu.addItem(quit)
+    // Pop under the status item button (secondary-click UX).
+    menu.popUp(
+      positioning: nil,
+      at: NSPoint(x: 0, y: button.bounds.height + 2),
+      in: button
+    )
+  }
+
+  @objc private func quitApp(_ sender: Any?) {
+    NSApp.terminate(nil)
   }
 
   private static func parse(_ raw: String) -> PowerStatusIcon {
@@ -126,6 +172,7 @@ final class StatusBarController {
   }
 
   private func applyPopoverSize(_ size: NSSize) {
+    lastFittedSize = size
     let wasAnimating = popover.animates
     popover.animates = false
     if let content = popover.contentViewController as? PopoverContentController {

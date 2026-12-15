@@ -5,11 +5,20 @@ import '../models/outage_row.dart';
 enum PowerTrayStatus { unknown, powerOn, outage }
 
 class StatusBarBridge {
-  StatusBarBridge();
+  StatusBarBridge() {
+    _channel.setMethodCallHandler((call) async {
+      if (call.method == 'popoverDidShow') {
+        onPopoverDidShow?.call();
+      }
+    });
+  }
 
   static const _channel = MethodChannel(
     'ua.energy.volyn.lutsk_outages/status_bar',
   );
+
+  /// Native left-click opened the menu-bar popover — remasure/hug content.
+  VoidCallback? onPopoverDidShow;
 
   Future<void> setPowerStatus(PowerTrayStatus status) async {
     final raw = switch (status) {

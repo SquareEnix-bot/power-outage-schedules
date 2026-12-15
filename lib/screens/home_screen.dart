@@ -62,12 +62,25 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
+    widget.statusBar.onPopoverDidShow = _onPopoverDidShow;
     _bootstrap();
     _statusTick =
         Timer.periodic(const Duration(minutes: 1), (_) => _pushTrayStatus());
     _watchTick = Timer.periodic(_watchInterval, (_) {
       unawaited(_load(force: true, quiet: true, fromWatch: true));
     });
+  }
+
+  /// Left-click opened the NSPopover — clear stale measure/scroll and hug again.
+  void _onPopoverDidShow() {
+    if (!mounted) return;
+    _lastPopoverHeight = null;
+    _measuredContentHeight = null;
+    if (_scrollController.hasClients) {
+      _scrollController.jumpTo(0);
+    }
+    setState(() {});
+    _schedulePopoverResize();
   }
 
   Future<void> _bootstrap() async {
@@ -86,6 +99,9 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   void dispose() {
+    if (widget.statusBar.onPopoverDidShow == _onPopoverDidShow) {
+      widget.statusBar.onPopoverDidShow = null;
+    }
     _statusTick?.cancel();
     _watchTick?.cancel();
     _streetController.dispose();
@@ -220,25 +236,38 @@ class _HomeScreenState extends State<HomeScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) => _reportPopoverSize());
   }
 
+  void _pinScrollToTop() {
+    if (_scrollController.hasClients && _scrollController.offset != 0) {
+      _scrollController.jumpTo(0);
+    }
+  }
+
   void _reportPopoverSize() {
     if (!mounted) return;
     final box = _contentKey.currentContext?.findRenderObject() as RenderBox?;
-    if (box == null || !box.hasSize) return;
-    final contentH = box.size.height.ceilToDouble();
+    if (box == null) return;
+
+    // Prefer intrinsic height so a tight Scaffold/viewport cannot report itself
+    // as “content” (that feedback loop caused clip + stuck scroll).
+    final width = box.hasSize ? box.size.width : _popoverWidth;
+    var contentH = box.getMaxIntrinsicHeight(width);
+    if (!contentH.isFinite || contentH <= 0) {
+      if (!box.hasSize) return;
+      contentH = box.size.height;
+    }
+    contentH = contentH.ceilToDouble();
+
     final prevNeedsScroll = _needsPopoverScroll;
     _measuredContentHeight = contentH;
     if (prevNeedsScroll != _needsPopoverScroll) {
       setState(() {});
     }
-    // Tight hug: measured intrinsic height + 2pt only (no empty cavern).
+    // Tight hug: measured intrinsic height + small ceil slack (no empty cavern).
     final height =
         (contentH + _popoverHeightPad).clamp(120.0, _popoverMaxHeight);
+    _pinScrollToTop();
     if (_lastPopoverHeight != null &&
         (height - _lastPopoverHeight!).abs() < 0.5) {
-      // Still pin scroll to top so a prior short-viewport offset can’t stick.
-      if (_scrollController.hasClients && _scrollController.offset != 0) {
-        _scrollController.jumpTo(0);
-      }
       return;
     }
     _lastPopoverHeight = height;
@@ -248,9 +277,6 @@ class _HomeScreenState extends State<HomeScreen> {
         height: height,
       ),
     );
-    if (_scrollController.hasClients) {
-      _scrollController.jumpTo(0);
-    }
     // Native resize changes constraints — remeasure once after it lands.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -361,12 +387,18 @@ class _HomeScreenState extends State<HomeScreen> {
       ],
     );
 
-    // Measure an intrinsically sized column (not the route viewport).
-    // OverflowBox keeps vertical constraints unbounded so a short starter
-    // popover still reports the true content height; ClipRect hides the brief
-    // overflow until NSPopover catches up. Scroll only if we hit the ceiling.
+    // Hug layout: measure an intrinsically sized column (not the viewport).
+    // UnconstrainedBox gives unbounded height so Column reports true content
+    // height; Align+ClipRect keeps the header pinned while NSPopover catches up.
+    // ScrollView only if content exceeds `_popoverMaxHeight` (rare).
     final needsScroll = _needsPopoverScroll;
-    final measured = KeyedSubtree(key: _contentKey, child: column);
+    final measured = KeyedSubtree(
+      key: _contentKey,
+      child: SizedBox(
+        width: _popoverWidth,
+        child: column,
+      ),
+    );
 
     final Widget bodyChild;
     if (needsScroll) {
@@ -384,19 +416,21 @@ class _HomeScreenState extends State<HomeScreen> {
       bodyChild = ClipRect(
         child: Align(
           alignment: Alignment.topCenter,
-          child: OverflowBox(
+          child: UnconstrainedBox(
+            constrainedAxis: Axis.horizontal,
             alignment: Alignment.topCenter,
-            minHeight: 0,
-            maxHeight: double.infinity,
+            clipBehavior: Clip.none,
             child: measured,
           ),
         ),
       );
     }
 
-    return Scaffold(
-      backgroundColor: scheme.surface,
-      body: MediaQuery.removePadding(
+    // Avoid Scaffold here — its tight body constraints fought content hugging
+    // and interacted badly with leftover scroll offsets.
+    return Material(
+      color: scheme.surface,
+      child: MediaQuery.removePadding(
         context: context,
         removeTop: true,
         removeBottom: true,
