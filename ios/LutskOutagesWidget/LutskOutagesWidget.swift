@@ -32,7 +32,7 @@ struct LutskOutagesWidget: Widget {
       LutskWidgetView(entry: entry)
     }
     .configurationDisplayName("Луцьк — відключення")
-    .description("Статус світла, черга та countdown для збереженої адреси. Додайте на екран віджетів (свайп вліво до Today View).")
+    .description("Статус світла, countdown і таймлайн. Додайте на Today View (свайп вліво).")
     .supportedFamilies([.systemSmall, .systemMedium])
   }
 }
@@ -50,27 +50,27 @@ struct LutskWidgetView: View {
     }
   }
 
+  private var chipLabels: [String] {
+    snap.intervals.compactMap { raw in
+      let parts = raw
+        .replacingOccurrences(of: " ", with: "")
+        .split(separator: "-")
+      guard parts.count == 2 else { return nil }
+      return "\(parts[0])→\(parts[1])"
+    }
+  }
+
   var body: some View {
-    VStack(alignment: .leading, spacing: 6) {
-      HStack(alignment: .firstTextBaseline) {
+    // Flat content on widget background — no nested card/box.
+    VStack(alignment: .leading, spacing: 5) {
+      HStack(alignment: .center, spacing: 6) {
         Text("Луцьк")
           .font(.headline.weight(.bold))
           .foregroundStyle(.primary)
         Spacer(minLength: 4)
         Circle()
           .fill(statusColor)
-          .frame(width: 10, height: 10)
-      }
-
-      Text(snap.addressLine)
-        .font(.caption)
-        .foregroundStyle(.secondary)
-        .lineLimit(1)
-
-      if !snap.queue.isEmpty {
-        Text("Черга \(snap.queue)")
-          .font(.caption.weight(.semibold))
-          .foregroundStyle(.primary)
+          .frame(width: 9, height: 9)
       }
 
       Text(snap.statusLabel)
@@ -80,7 +80,7 @@ struct LutskWidgetView: View {
 
       if !snap.countdownLine.isEmpty {
         Text(snap.countdownLine)
-          .font(.caption2.weight(.semibold))
+          .font(.caption.weight(.semibold))
           .foregroundStyle(snap.inOutage ? statusColor : .primary)
           .lineLimit(2)
           .minimumScaleFactor(0.85)
@@ -88,8 +88,14 @@ struct LutskWidgetView: View {
 
       if !snap.intervals.isEmpty {
         MiniDayTimeline(intervals: snap.intervals)
-          .frame(height: 8)
-          .padding(.top, 2)
+          .frame(height: 7)
+          .padding(.top, 1)
+      }
+
+      if !chipLabels.isEmpty {
+        // Outage window chips (e.g. 06:00→08:30) — no legend.
+        chipsFlow
+          .padding(.top, 1)
       }
 
       Spacer(minLength: 0)
@@ -97,6 +103,24 @@ struct LutskWidgetView: View {
     .padding(12)
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     .background(Color(red: 0.10, green: 0.11, blue: 0.13))
+  }
+
+  private var chipsFlow: some View {
+    // Simple wrapping via LazyVGrid for WidgetKit (no FlowLayout on older OS).
+    let columns = [GridItem(.adaptive(minimum: 72), spacing: 4)]
+    return LazyVGrid(columns: columns, alignment: .leading, spacing: 4) {
+      ForEach(Array(chipLabels.enumerated()), id: \.offset) { _, label in
+        Text(label)
+          .font(.system(size: 10, weight: .semibold))
+          .foregroundStyle(Color(red: 0.84, green: 0.27, blue: 0.27))
+          .padding(.horizontal, 6)
+          .padding(.vertical, 3)
+          .background(
+            Capsule()
+              .fill(Color(red: 0.84, green: 0.27, blue: 0.27).opacity(0.16))
+          )
+      }
+    }
   }
 }
 
@@ -151,7 +175,7 @@ extension WidgetSnapshot {
     status: "powerOn",
     countdownLine: "До відключення: 2 год 15 хв",
     inOutage: false,
-    intervals: ["00:00-05:00", "09:00-13:00", "17:00-21:00"],
+    intervals: ["06:00-08:30", "12:00-15:00", "18:00-21:00"],
     updatedAt: ISO8601DateFormatter().string(from: Date())
   )
 }
