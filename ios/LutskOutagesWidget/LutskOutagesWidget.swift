@@ -29,7 +29,6 @@ struct LutskOutagesWidget: Widget {
   var body: some WidgetConfiguration {
     StaticConfiguration(kind: kind, provider: LutskOutagesProvider()) { entry in
       LutskWidgetView(entry: entry)
-        // System material only — never paint a second background rect.
         .containerBackground(for: .widget) {
           Color.clear
         }
@@ -37,12 +36,12 @@ struct LutskOutagesWidget: Widget {
     .configurationDisplayName("Луцьк — відключення")
     .description("Статус світла, countdown і таймлайн. Додайте на Today View (свайп вліво).")
     .supportedFamilies([.systemSmall, .systemMedium])
-    // Removes the system inset that reads as a box-in-box.
     .contentMarginsDisabled()
   }
 }
 
 struct LutskWidgetView: View {
+  @Environment(\.widgetFamily) private var family
   var entry: LutskEntry
 
   private var snap: WidgetSnapshot { entry.snapshot }
@@ -66,62 +65,70 @@ struct LutskWidgetView: View {
   }
 
   var body: some View {
-    // Content only — no border, no card fill, no nested container.
-    VStack(alignment: .leading, spacing: 5) {
-      HStack(alignment: .center, spacing: 6) {
-        Text("Луцьк")
-          .font(.headline.weight(.bold))
-          .foregroundStyle(.primary)
-        Spacer(minLength: 4)
-        Circle()
-          .fill(statusColor)
-          .frame(width: 9, height: 9)
+    VStack(alignment: .leading, spacing: 0) {
+      VStack(alignment: .leading, spacing: 8) {
+        HStack(alignment: .center, spacing: 6) {
+          Text("Луцьк")
+            .font(.headline.weight(.bold))
+            .foregroundStyle(.primary)
+          Spacer(minLength: 4)
+          Circle()
+            .fill(statusColor)
+            .frame(width: 9, height: 9)
+        }
+
+        Text(snap.statusLabel)
+          .font(.subheadline.weight(.bold))
+          .foregroundStyle(statusColor)
+          .lineLimit(1)
+
+        if !snap.countdownLine.isEmpty {
+          Text(snap.countdownLine)
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(snap.inOutage ? statusColor : .primary)
+            .lineLimit(2)
+            .minimumScaleFactor(0.9)
+        }
       }
 
-      Text(snap.statusLabel)
-        .font(.caption.weight(.bold))
-        .foregroundStyle(statusColor)
-        .lineLimit(1)
+      Spacer(minLength: 10)
 
-      if !snap.countdownLine.isEmpty {
-        Text(snap.countdownLine)
-          .font(.caption.weight(.semibold))
-          .foregroundStyle(snap.inOutage ? statusColor : .primary)
-          .lineLimit(2)
-          .minimumScaleFactor(0.85)
+      VStack(alignment: .leading, spacing: 8) {
+        if !snap.intervals.isEmpty {
+          MiniDayTimeline(intervals: snap.intervals)
+            .frame(height: 8)
+        }
+
+        if !chipLabels.isEmpty {
+          // Single row only — never wrap mid-label ("06:00→08:3" / "0").
+          singleLineChips
+        }
       }
-
-      if !snap.intervals.isEmpty {
-        MiniDayTimeline(intervals: snap.intervals)
-          .frame(height: 7)
-      }
-
-      if !chipLabels.isEmpty {
-        chipsRow
-      }
-
-      Spacer(minLength: 0)
     }
-    // Tiny inset only so text clears the system rounded corners — not a second box.
-    .padding(8)
+    .padding(10)
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
   }
 
-  private var chipsRow: some View {
-    let columns = [GridItem(.adaptive(minimum: 72), spacing: 4)]
-    return LazyVGrid(columns: columns, alignment: .leading, spacing: 4) {
+  private var singleLineChips: some View {
+    HStack(spacing: 6) {
       ForEach(Array(chipLabels.enumerated()), id: \.offset) { _, label in
         Text(label)
-          .font(.system(size: 10, weight: .semibold))
+          .font(.system(size: family == .systemSmall ? 10 : 11, weight: .semibold))
           .foregroundStyle(Color(red: 0.84, green: 0.27, blue: 0.27))
-          .padding(.horizontal, 6)
-          .padding(.vertical, 3)
+          .lineLimit(1)
+          .fixedSize(horizontal: true, vertical: false)
+          .padding(.horizontal, 7)
+          .padding(.vertical, 4)
           .background(
             Capsule()
               .fill(Color(red: 0.84, green: 0.27, blue: 0.27).opacity(0.16))
           )
       }
+      Spacer(minLength: 0)
     }
+    // Clip overflow instead of wrapping broken fragments.
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .clipped()
   }
 }
 
