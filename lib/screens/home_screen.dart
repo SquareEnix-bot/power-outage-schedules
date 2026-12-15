@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io' show Platform;
 
 import 'package:material_ui/material_ui.dart';
 
@@ -234,9 +235,13 @@ class _HomeScreenState extends State<HomeScreen> {
     if (mounted) setState(() {});
   }
 
+  /// Full-screen iPhone shell (vs macOS NSPopover).
+  bool get _isPhoneShell => Platform.isIOS;
+
   /// Wait for layout to settle, then hug NSPopover to intrinsic content height.
   /// [force] ignores the last-height short-circuit (used on open / content swap).
   void _schedulePopoverResize({bool force = false}) {
+    if (_isPhoneShell) return;
     if (_popoverResizeScheduled && !force) return;
     _popoverResizeScheduled = true;
     final gen = ++_popoverResizeGen;
@@ -272,7 +277,7 @@ class _HomeScreenState extends State<HomeScreen> {
     required int gen,
     required bool remasurePass,
   }) async {
-    if (!mounted || gen != _popoverResizeGen) return;
+    if (_isPhoneShell || !mounted || gen != _popoverResizeGen) return;
     final box = _contentKey.currentContext?.findRenderObject() as RenderBox?;
     if (box == null || !box.hasSize) {
       // Layout not ready — retry once on the next frame instead of applying a
@@ -374,7 +379,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final scheme = Theme.of(context).colorScheme;
     _schedulePopoverResize();
 
-    // Cold start only: never blank a popover that already has schedule rows.
+    // Cold start only: never blank a surface that already has schedule rows.
     final Widget body;
     if (_loading && !_hasCachedSchedule) {
       body = const Padding(
@@ -391,7 +396,12 @@ class _HomeScreenState extends State<HomeScreen> {
       body = _errorPane();
     } else {
       body = Padding(
-        padding: const EdgeInsets.fromLTRB(10, 2, 10, 8),
+        padding: EdgeInsets.fromLTRB(
+          _isPhoneShell ? 16 : 10,
+          2,
+          _isPhoneShell ? 16 : 10,
+          _isPhoneShell ? 16 : 8,
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
@@ -409,7 +419,7 @@ class _HomeScreenState extends State<HomeScreen> {
               Text(
                 'Для цієї адреси сьогодні записів немає.',
                 style: TextStyle(
-                  fontSize: 12,
+                  fontSize: _isPhoneShell ? 14 : 12,
                   color: scheme.onSurface.withValues(alpha: 0.65),
                 ),
               ),
@@ -419,7 +429,7 @@ class _HomeScreenState extends State<HomeScreen> {
               'Фактичний час може відрізнятися на 20–30 хв.\n'
               'Джерело: Волиньобленерго.',
               style: TextStyle(
-                fontSize: 10.5,
+                fontSize: _isPhoneShell ? 12 : 10.5,
                 height: 1.3,
                 color: scheme.onSurface.withValues(alpha: 0.5),
               ),
@@ -437,6 +447,19 @@ class _HomeScreenState extends State<HomeScreen> {
         body,
       ],
     );
+
+    if (_isPhoneShell) {
+      return Scaffold(
+        backgroundColor: scheme.surface,
+        body: SafeArea(
+          child: SingleChildScrollView(
+            controller: _scrollController,
+            physics: const ClampingScrollPhysics(),
+            child: column,
+          ),
+        ),
+      );
+    }
 
     // Hug layout: measure an intrinsically sized column (not the viewport).
     // UnconstrainedBox gives unbounded height so Column reports true content
@@ -493,7 +516,12 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget _chrome(ColorScheme scheme) {
     return Padding(
       // Extra top inset so “Луцьк” ascenders aren’t clipped by NSPopover chrome.
-      padding: const EdgeInsets.fromLTRB(12, 14, 6, 4),
+      padding: EdgeInsets.fromLTRB(
+        _isPhoneShell ? 16 : 12,
+        _isPhoneShell ? 12 : 14,
+        _isPhoneShell ? 10 : 6,
+        4,
+      ),
       child: Row(
         children: [
           Expanded(
@@ -503,16 +531,18 @@ class _HomeScreenState extends State<HomeScreen> {
                 Text(
                   'Луцьк',
                   style: TextStyle(
-                    fontSize: 18,
+                    fontSize: _isPhoneShell ? 28 : 18,
                     fontWeight: FontWeight.w700,
                     height: 1.1,
                     color: scheme.onSurface,
                   ),
                 ),
                 Text(
-                  _fmt(DateTime.now()),
+                  _isPhoneShell
+                      ? 'Графік відключень · ${_fmt(DateTime.now())}'
+                      : _fmt(DateTime.now()),
                   style: TextStyle(
-                    fontSize: 11,
+                    fontSize: _isPhoneShell ? 13 : 11,
                     height: 1.2,
                     color: scheme.onSurface.withValues(alpha: 0.55),
                   ),
@@ -550,14 +580,15 @@ class _HomeScreenState extends State<HomeScreen> {
                   )
                 : const Icon(Icons.refresh, size: 18),
           ),
-          IconButton(
-            tooltip: 'Вийти',
-            visualDensity: VisualDensity.compact,
-            padding: EdgeInsets.zero,
-            constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-            onPressed: widget.statusBar.quit,
-            icon: const Icon(Icons.power_settings_new, size: 18),
-          ),
+          if (!_isPhoneShell)
+            IconButton(
+              tooltip: 'Вийти',
+              visualDensity: VisualDensity.compact,
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+              onPressed: widget.statusBar.quit,
+              icon: const Icon(Icons.power_settings_new, size: 18),
+            ),
         ],
       ),
     );

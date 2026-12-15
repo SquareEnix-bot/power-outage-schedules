@@ -52,8 +52,8 @@ class OutageFetchException implements Exception {
 
 /// Port of `/Users/macbook/Downloads/debug/lutsk_outages.py`.
 ///
-/// On macOS the live schedule is fetched through a hidden WKWebView so
-/// Cloudflare’s JS challenge can complete (same WebKit path as a release .app).
+/// On Apple platforms the live schedule is fetched through a hidden WKWebView so
+/// Cloudflare’s JS challenge can complete (same WebKit path as a release app).
 class OutageApi {
   OutageApi({
     HttpClient? client,
@@ -79,7 +79,7 @@ class OutageApi {
     String street = '',
   }) async {
     try {
-      if (Platform.isMacOS) {
+      if (Platform.isMacOS || Platform.isIOS) {
         final html = await _fetchViaWebKit(day: day, street: street);
         return parseRows(html, day: day);
       }
@@ -116,7 +116,7 @@ class OutageApi {
       }
       return html;
     } on MissingPluginException {
-      // e.g. unit tests / non-mac runner — fall back to HttpClient.
+      // e.g. unit tests / non-Apple runner — fall back to HttpClient.
       return _fetchHtmlViaHttpClient(day: day, street: street);
     } on PlatformException catch (e) {
       final code = e.code;

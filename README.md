@@ -1,19 +1,15 @@
 # Луцьк — графік відключень
 
-Flutter **menu bar** MVP для графіка відключень у Луцьку (Волиньобленерго).
+Flutter MVP для графіка відключень у Луцьку (Волиньобленерго).
 
 ## UX
 
-- Іконка блискавки в **macOS menu bar**
-  - **зелена** — зараз є світло для обраної адреси
-  - **червона** — зараз планове відключення
-- Клік по іконці → компактний **popover** (не велике вікно)
-- Вулиця → будинок → черга + таймлайн 00:00–24:00 з мітками початку/кінця
-- Темна тема за замовчуванням, перемикач на світлу
-- Кеш ~45 хв, дисклеймер 20–30 хв
-- macOS сповіщення: «Графік оновився» коли змінюються черга/інтервали збереженої адреси; нагадування ~15 хв до відключення
-- Фонове опитування ~30 хв (force refresh), оновлення кольору блискавки та popover
-- Іконка застосунку: зелена блискавка на темному тлі
+- **macOS:** іконка блискавки в menu bar (зелена / червона) → компактний popover
+- **iOS:** повноекранний застосунок з тим самим UX: Луцьк → вулиця → будинок →
+  черга + таймлайн 00:00–24:00, countdown у год+хв, темна тема за замовчуванням
+- Кеш ~15 хв, дисклеймер 20–30 хв
+- Локальні нагадування ~15 хв до відключення (після дозволу)
+- Джерело HTML через прихований **WKWebView** (Cloudflare JS challenge) на macOS і iOS
 
 ## Запуск (macOS)
 
@@ -25,27 +21,52 @@ flutter pub get
 flutter run -d macos
 ```
 
-Після запуску вікно Dock не показується (`LSUIElement`). Шукайте блискавку в рядку меню (зверху справа).
+Після запуску вікно Dock не показується (`LSUIElement`). Шукайте блискавку в рядку меню.
 
-Вийти: кнопка живлення в popover або `q` у терміналі `flutter run`.
+## Запуск (iOS Simulator)
+
+Потрібні Flutter SDK, Xcode, і встановлений iOS Simulator runtime.
+
+```bash
+cd ~/power_outage_schedules
+flutter pub get
+open -a Simulator   # або: xcrun simctl boot "iPhone 17"
+flutter devices
+flutter run -d <ios-simulator-id>
+```
+
+Збірка без запуску:
+
+```bash
+flutter build ios --simulator --no-codesign
+```
+
+### Фізичний пристрій (signing)
+
+Для iPhone потрібен Apple Developer Team у Xcode:
+
+1. Відкрийте `ios/Runner.xcworkspace` у Xcode
+2. Runner → Signing & Capabilities → оберіть Team
+3. Bundle ID: `ua.energy.volyn.lutskOutages`
+4. `flutter run -d <device-id>`
+
+Без Team збірка на device не підпишеться; Simulator працює з `--no-codesign`.
 
 ## Джерело даних
 
-1. GET сторінки графіка (cookies)
+1. GET сторінки графіка (cookies) у WKWebView
 2. POST `pagephp.php` з `formCity=Луцьк`
-3. Парсинг HTML; залишаються лише рядки `city == "Луцьк"` (відсікає «Прилуцьке»)
-
-Порт логіки з `lutsk_outages.py` → `lib/services/outage_api.dart`.
+3. Парсинг HTML; лише рядки `city == "Луцьк"`
 
 ## Структура
 
 - `macos/Runner/StatusBarController.swift` — status item + MethodChannel
-- `macos/Runner/PopoverContentController.swift` — NSPopover host
-- `lib/screens/home_screen.dart` — компактний UI
+- `macos/Runner/VolynWebFetcher.swift` / `ios/Runner/VolynWebFetcher.swift` — WKWebView fetch
+- `lib/screens/home_screen.dart` — UI (popover на macOS, SafeArea на iOS)
 - `lib/widgets/day_timeline.dart` — таймлайн з мітками
+- `ios/WidgetFollowUp.md` — home-screen widget як follow-up
 
 ## Обмеження
 
-- Таргет: **macOS menu bar**
-- iOS/web не перевірялись
 - Android tooling не використовується
+- iOS home-screen widget — окремий follow-up
