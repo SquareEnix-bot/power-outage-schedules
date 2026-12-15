@@ -112,8 +112,8 @@ struct LutskWidgetView: View {
           .foregroundStyle(Color(red: 0.84, green: 0.27, blue: 0.27))
           .lineLimit(1)
           .fixedSize(horizontal: true, vertical: false)
-          .padding(.horizontal, 10)
-          .padding(.vertical, 6)
+          .padding(.horizontal, 14)
+          .padding(.vertical, 8)
           .background(
             Capsule()
               .fill(Color(red: 0.84, green: 0.27, blue: 0.27).opacity(0.16))
