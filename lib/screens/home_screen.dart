@@ -36,9 +36,12 @@ class _HomeScreenState extends State<HomeScreen> {
   /// Background poll aligned with cache TTL.
   static const _watchInterval = Duration(minutes: 15);
   static const _popoverWidth = 400.0;
-  static const _popoverMaxHeight = 560.0;
-  /// Extra points so measured height never clips after native resize.
-  static const _popoverHeightPad = 16.0;
+  /// Tall enough for header + address + status (timeline + chips + legend) +
+  /// optional tomorrow + footer without clamping a normal day.
+  static const _popoverMaxHeight = 640.0;
+  /// Extra points so measured height never clips after native resize
+  /// (fractional fonts, macOS popover chrome, countdown wrap).
+  static const _popoverHeightPad = 28.0;
 
   bool _loading = true;
   bool _refreshing = false;
@@ -53,6 +56,7 @@ class _HomeScreenState extends State<HomeScreen> {
   final _streetController = TextEditingController();
   final _contentKey = GlobalKey();
   double? _lastPopoverHeight;
+  double? _measuredContentHeight;
   Timer? _statusTick;
   Timer? _watchTick;
 
@@ -205,8 +209,14 @@ class _HomeScreenState extends State<HomeScreen> {
     if (!mounted) return;
     final box = _contentKey.currentContext?.findRenderObject() as RenderBox?;
     if (box == null || !box.hasSize) return;
-    final height = (box.size.height.ceilToDouble() + _popoverHeightPad)
-        .clamp(160.0, _popoverMaxHeight);
+    final contentH = box.size.height.ceilToDouble();
+    final prevNeedsScroll = _needsPopoverScroll;
+    _measuredContentHeight = contentH;
+    if (prevNeedsScroll != _needsPopoverScroll) {
+      setState(() {});
+    }
+    final height =
+        (contentH + _popoverHeightPad).clamp(160.0, _popoverMaxHeight);
     if (_lastPopoverHeight != null &&
         (height - _lastPopoverHeight!).abs() < 1.0) {
       return;
@@ -223,6 +233,13 @@ class _HomeScreenState extends State<HomeScreen> {
       if (!mounted) return;
       WidgetsBinding.instance.addPostFrameCallback((_) => _reportPopoverSize());
     });
+  }
+
+  /// Scroll only when content cannot fit even at `_popoverMaxHeight`.
+  bool get _needsPopoverScroll {
+    final measured = _measuredContentHeight;
+    if (measured == null) return false;
+    return measured + _popoverHeightPad > _popoverMaxHeight + 1.0;
   }
 
   List<String> get _streets => OutageRepository.uniqueStreets(_today);
@@ -270,17 +287,17 @@ class _HomeScreenState extends State<HomeScreen> {
         : _error != null
             ? _errorPane()
             : Padding(
-                padding: const EdgeInsets.fromLTRB(10, 2, 10, 10),
+                padding: const EdgeInsets.fromLTRB(10, 2, 10, 8),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     _selectors(scheme),
                     if (_match != null) ...[
-                      const SizedBox(height: 10),
+                      const SizedBox(height: 8),
                       _resultPane(scheme),
                     ] else if (_street != null && _house != null) ...[
-                      const SizedBox(height: 10),
+                      const SizedBox(height: 8),
                       Text(
                         'Для цієї адреси сьогодні записів немає.',
                         style: TextStyle(
@@ -289,13 +306,13 @@ class _HomeScreenState extends State<HomeScreen> {
                         ),
                       ),
                     ],
-                    const SizedBox(height: 10),
+                    const SizedBox(height: 8),
                     Text(
                       'Фактичний час може відрізнятися на 20–30 хв.\n'
                       'Джерело: Волиньобленерго.',
                       style: TextStyle(
                         fontSize: 10.5,
-                        height: 1.35,
+                        height: 1.3,
                         color: scheme.onSurface.withValues(alpha: 0.5),
                       ),
                     ),
@@ -303,20 +320,37 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               );
 
-    // Scroll absorbs any transient mismatch while the popover grows to fit.
+    final content = KeyedSubtree(
+      key: _contentKey,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _chrome(scheme),
+          body,
+        ],
+      ),
+    );
+
+    // Keep a vertical ScrollView so content can measure intrinsically while the
+    // NSPopover is still short; lock scrolling (and hide the scrollbar) for a
+    // normal day. Scroll only when content exceeds `_popoverMaxHeight`.
+    final needsScroll = _needsPopoverScroll;
+
     return Scaffold(
       backgroundColor: scheme.surface,
-      body: SingleChildScrollView(
-        physics: const ClampingScrollPhysics(),
-        child: KeyedSubtree(
-          key: _contentKey,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              _chrome(scheme),
-              body,
-            ],
+      body: MediaQuery.removePadding(
+        context: context,
+        removeTop: true,
+        removeBottom: true,
+        child: ScrollConfiguration(
+          behavior:
+              ScrollConfiguration.of(context).copyWith(scrollbars: needsScroll),
+          child: SingleChildScrollView(
+            physics: needsScroll
+                ? const ClampingScrollPhysics()
+                : const NeverScrollableScrollPhysics(),
+            child: content,
           ),
         ),
       ),
@@ -325,7 +359,8 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _chrome(ColorScheme scheme) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 10, 6, 6),
+      // Extra top inset so “Луцьк” ascenders aren’t clipped by NSPopover chrome.
+      padding: const EdgeInsets.fromLTRB(12, 14, 6, 4),
       child: Row(
         children: [
           Expanded(
@@ -337,6 +372,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   style: TextStyle(
                     fontSize: 18,
                     fontWeight: FontWeight.w700,
+                    height: 1.1,
                     color: scheme.onSurface,
                   ),
                 ),
@@ -344,6 +380,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   _fmt(DateTime.now()),
                   style: TextStyle(
                     fontSize: 11,
+                    height: 1.2,
                     color: scheme.onSurface.withValues(alpha: 0.55),
                   ),
                 ),
@@ -353,6 +390,8 @@ class _HomeScreenState extends State<HomeScreen> {
           IconButton(
             tooltip: widget.isDark ? 'Світла тема' : 'Темна тема',
             visualDensity: VisualDensity.compact,
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
             onPressed: () => widget.onThemeChanged(!widget.isDark),
             icon: Icon(
               widget.isDark ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
@@ -362,12 +401,16 @@ class _HomeScreenState extends State<HomeScreen> {
           IconButton(
             tooltip: 'Оновити',
             visualDensity: VisualDensity.compact,
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
             onPressed: _loading ? null : () => _load(force: true),
             icon: const Icon(Icons.refresh, size: 18),
           ),
           IconButton(
             tooltip: 'Вийти',
             visualDensity: VisualDensity.compact,
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
             onPressed: widget.statusBar.quit,
             icon: const Icon(Icons.power_settings_new, size: 18),
           ),
@@ -622,7 +665,7 @@ class _HomeScreenState extends State<HomeScreen> {
             : scheme.onSurface.withValues(alpha: 0.85));
 
     return Container(
-      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+      padding: const EdgeInsets.fromLTRB(12, 9, 12, 9),
       decoration: BoxDecoration(
         color: scheme.surfaceContainerHighest.withValues(alpha: 0.4),
         borderRadius: BorderRadius.circular(10),
@@ -640,7 +683,7 @@ class _HomeScreenState extends State<HomeScreen> {
               color: scheme.onSurface,
             ),
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 5),
           Text(
             statusLabel,
             style: TextStyle(
@@ -650,17 +693,21 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           ),
           if (countdown != null) ...[
-            const SizedBox(height: 4),
+            const SizedBox(height: 3),
             Text(
               countdown.line,
+              maxLines: 1,
+              softWrap: false,
+              overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 fontSize: 13,
                 fontWeight: FontWeight.w700,
+                height: 1.2,
                 color: countdownColor,
               ),
             ),
           ],
-          const SizedBox(height: 12),
+          const SizedBox(height: 10),
           if (_hasOutages(row.intervals))
             DayTimeline(intervals: row.intervals)
           else
@@ -673,7 +720,7 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ),
           if (tomorrow != null) ...[
-            const SizedBox(height: 14),
+            const SizedBox(height: 12),
             Text(
               'Завтра',
               style: TextStyle(
@@ -682,7 +729,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 color: scheme.onSurface.withValues(alpha: 0.75),
               ),
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: 5),
             if (_hasOutages(tomorrow.intervals))
               DayTimeline(intervals: tomorrow.intervals, showNowMarker: false)
             else
@@ -695,7 +742,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ),
           ],
-          const SizedBox(height: 10),
+          const SizedBox(height: 8),
           Text(
             'Оновлено ${_fetchedHint.hour.toString().padLeft(2, '0')}:'
             '${_fetchedHint.minute.toString().padLeft(2, '0')}',
