@@ -40,4 +40,15 @@ void main() {
     expect(OutageRepository.matchQueue(rows, '2.1')?.street, 'вул. Б');
     expect(OutageRepository.matchQueue(rows, '9.9'), isNull);
   });
+
+  test('TimeInterval parses 24:00 end and spaced ranges', () {
+    final a = TimeInterval.tryParse('22:30-24:00');
+    expect(a, isNotNull);
+    expect(a!.startMinutes, 22 * 60 + 30);
+    expect(a.endMinutes, 24 * 60);
+
+    final b = TimeInterval.tryParse('08:30 - 12:00');
+    expect(b?.startMinutes, 8 * 60 + 30);
+    expect(b?.endMinutes, 12 * 60);
+  });
 }
