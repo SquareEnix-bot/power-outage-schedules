@@ -39,10 +39,10 @@
 		<dict>
 			<key>cdhash</key>
 			<data>
-			IJ9X/um9RC0zvQZ5ByEgXJ4mauE=
+			y1P+e+kBZmUvFGtA82sMFyumb9I=
 			</data>
 			<key>requirement</key>
-			<string>cdhash H"209f57fee9bd442d33bd06790721205c9e266ae1" or cdhash H"c9359c40ac9d7f02fd9a481e3dea9b90d2392a76"</string>
+			<string>cdhash H"cb53fe7be90166652f146b40f36b0c172ba66fd2" or cdhash H"19e2c75e3e345d7ac040a0ea6ae137b629cb928f"</string>
 		</dict>
 		<key>Frameworks/FlutterMacOS.framework</key>
 		<dict>
@@ -57,10 +57,10 @@
 		<dict>
 			<key>cdhash</key>
 			<data>
-			LRcLwGOIRr7c+F/qDoM5vibh2rQ=
+			fUkSD3o74747STlFPm7MlK2C+hE=
 			</data>
 			<key>requirement</key>
-			<string>cdhash H"2d170bc0638846bedcf85fea0e8339be26e1dab4" or cdhash H"22e60267d56bd67d5bfff2f1453cba55c66a3930"</string>
+			<string>cdhash H"7d49120f7a3be3be3b4939453e6ecc94ad82fa11" or cdhash H"42f273b7504f1592b89c6289e43f63bf05700cac"</string>
 		</dict>
 		<key>Resources/AppIcon.icns</key>
 		<dict>
